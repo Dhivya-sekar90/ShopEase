@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "macros.html" import product_card %}
+{% block title %}Products{% endblock %}
+{% block content %}
+<h1 class="h3">{{ category['name'] if category else 'All products' }}</h1>
+<p class="text-muted">{{ total }} product{{ '' if total == 1 else 's' }}{% if search %} matching "{{ search }}"{% endif %}</p>
+<div class="d-flex flex-wrap gap-2 mb-4">
+  <a class="btn btn-sm {{ 'btn-brand' if not category else 'btn-outline-brand' }}" href="{{ url_for('shop.products', q=search or none) }}">All</a>
+  {% for c in nav_categories %}
+  <a class="btn btn-sm {{ 'btn-brand' if category and category['id'] == c['id'] else 'btn-outline-brand' }}" href="{{ url_for('shop.products', category=c['id'], q=search or none) }}">{{ c['name'] }}</a>
+  {% endfor %}
+</div>
+<div class="row g-4">
+  {% for p in products %}{{ product_card(p, wishlist_ids) }}
+  {% else %}<div class="col-12"><div class="empty">No products found. <a href="{{ url_for('shop.products') }}">See everything</a></div></div>{% endfor %}
+</div>
+{% if pages > 1 %}
+<nav class="mt-4" aria-label="Pages"><ul class="pagination justify-content-center">
+  {% for n in range(1, pages + 1) %}
+  <li class="page-item {{ 'active' if n == page }}"><a class="page-link" href="{{ url_for('shop.products', page=n, q=search or none, category=category['id'] if category else none) }}">{{ n }}</a></li>
+  {% endfor %}
+</ul></nav>
+{% endif %}
+{% endblock %}

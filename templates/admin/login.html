@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, field %}
+{% block title %}Admin login{% endblock %}
+{% block content %}
+<div class="card auth-card mx-auto"><div class="card-body p-4">
+  <h1 class="h4 mb-3">Administrator login</h1>
+  <form method="post" class="row g-3">
+    {{ csrf() }}
+    {{ field('email', 'Admin email', type='email') }}
+    {{ field('password', 'Password', type='password') }}
+    <div class="col-12"><button class="btn btn-brand w-100">Sign in</button></div>
+  </form>
+</div></div>
+{% endblock %}

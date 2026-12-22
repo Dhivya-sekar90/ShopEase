@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Cart{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Your cart</h1>
+{% if not items %}
+<div class="empty">Your cart is empty. <a href="{{ url_for('shop.products') }}">Start shopping</a></div>
+{% else %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    {% for i in items %}
+    <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
+      <img class="thumb" src="{{ url_for('static', filename='images/' ~ i['image']) }}" alt="">
+      <div class="flex-grow-1">
+        <h2 class="h6 mb-1">{{ i['name'] }}</h2>
+        <div class="text-muted small">{{ i['price']|money }} each &middot; Subtotal <strong>{{ i['subtotal']|money }}</strong></div>
+        {% if problems.get(i['product_id']) %}<div class="text-danger small">{{ problems[i['product_id']] }}</div>{% endif %}
+      </div>
+      {% if i['is_active'] and i['stock'] > 0 %}
+      <form method="post" action="{{ url_for('cart.update', product_id=i['product_id']) }}" class="d-flex gap-2">
+        {{ csrf() }}
+        <input class="form-control form-control-sm qty" type="number" name="quantity" value="{{ i['quantity'] }}" min="1" max="{{ max_quantity(i) }}" aria-label="Quantity of {{ i['name'] }}" required>
+        <button class="btn btn-outline-brand btn-sm">Update</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('cart.remove', product_id=i['product_id']) }}">
+        {{ csrf() }}<button class="btn btn-outline-danger btn-sm">Remove</button>
+      </form>
+    </div></div>
+    {% endfor %}
+  </div>
+  <div class="col-lg-4">
+    <div class="card"><div class="card-body">
+      <h2 class="h5">Order summary</h2>
+      <div class="d-flex justify-content-between my-3"><span>Total</span><strong>{{ total|money }}</strong></div>
+      {% if problems %}<button class="btn btn-brand w-100" disabled>Fix cart to continue</button>
+      {% else %}<a class="btn btn-brand w-100" href="{{ url_for('orders.checkout') }}">Proceed to checkout</a>{% endif %}
+    </div></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

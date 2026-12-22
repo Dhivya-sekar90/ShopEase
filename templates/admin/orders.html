@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge %}
+{% block title %}Manage orders{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Customer orders</h1>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a class="btn btn-sm {{ 'btn-brand' if not status else 'btn-outline-brand' }}" href="{{ url_for('admin.orders') }}">All</a>
+  {% for s in ORDER_FLOW + ['Cancelled'] %}
+  <a class="btn btn-sm {{ 'btn-brand' if status == s else 'btn-outline-brand' }}" href="{{ url_for('admin.orders', status=s) }}">{{ s }}</a>
+  {% endfor %}
+</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
+  <thead><tr><th>Order</th><th>Customer</th><th>Placed on</th><th>Total</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+    {% for o in orders %}
+    <tr><td>#{{ o['id'] }}</td><td>{{ o['customer'] }}</td><td>{{ o['created_at'][:16] }}</td><td>{{ o['total']|money }}</td><td>{{ status_badge(o['status']) }}</td>
+      <td class="text-end"><a class="btn btn-sm btn-outline-brand" href="{{ url_for('admin.order_detail', order_id=o['id']) }}">Manage</a></td></tr>
+    {% else %}<tr><td colspan="6" class="text-muted">No orders found.</td></tr>{% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, product_card %}
+{% block title %}{{ product['name'] }}{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-md-5"><img class="img-fluid rounded-4 w-100" src="{{ url_for('static', filename='images/' ~ product['image']) }}" alt="{{ product['name'] }}"></div>
+  <div class="col-md-7">
+    <a class="small" href="{{ url_for('shop.products', category=product['category_id']) }}">{{ product['category_name'] }}</a>
+    <h1 class="h2">{{ product['name'] }}</h1>
+    <p class="price fs-3">{{ product['price']|money }}</p>
+    <p>{{ product['description'] }}</p>
+    {% if product['stock'] == 0 %}<p class="badge text-bg-danger">Out of stock</p>
+    {% elif product['stock'] <= 5 %}<p class="badge text-bg-warning">Only {{ product['stock'] }} left</p>
+    {% else %}<p class="badge text-bg-success">In stock</p>{% endif %}
+    <div class="d-flex flex-wrap gap-2 align-items-end">
+      {% if product['stock'] > 0 %}
+      <form method="post" action="{{ url_for('cart.add', product_id=product['id']) }}" class="d-flex gap-2 align-items-end">
+        {{ csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
+        <div><label class="form-label small" for="quantity">Quantity</label>
+          <input class="form-control qty" id="quantity" type="number" name="quantity" value="1" min="1" max="{{ [product['stock'], config['MAX_CART_QUANTITY']]|min }}" required></div>
+        <button class="btn btn-brand">Add to cart</button>
+      </form>
+      {% endif %}
+      {% set wished = product['id'] in wishlist_ids %}
+      <form method="post" action="{{ url_for('wishlist.remove' if wished else 'wishlist.add', product_id=product['id']) }}">
+        {{ csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
+        <button class="btn btn-outline-danger">{{ '♥ Remove from wishlist' if wished else '♡ Add to wishlist' }}</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% if related %}
+<h2 class="h4 mt-5 mb-3">Related products</h2>
+<div class="row g-4">{% for p in related %}{{ product_card(p, wishlist_ids) }}{% endfor %}</div>
+{% endif %}
+{% endblock %}

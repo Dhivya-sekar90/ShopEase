@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import tracker, order_summary, status_badge %}
+{% block title %}Order #{{ order['id'] }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('orders.history') }}">&larr; My orders</a>
+<h1 class="h3 mt-2">Order #{{ order['id'] }} {{ status_badge(order['status']) }}</h1>
+<p class="text-muted">Placed {{ order['created_at'][:16] }} &middot; Last updated {{ order['updated_at'][:16] }}</p>
+<div class="card mb-4"><div class="card-body">{{ tracker(order['status']) }}</div></div>
+{{ order_summary(order, items) }}
+{% endblock %}

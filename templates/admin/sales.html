@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge %}
+{% block title %}Sales{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Sales information</h1>
+<div class="row g-3 mb-4">
+  {% for label, value in [('Delivered sales', summary['delivered']|money), ('Awaiting delivery', summary['open_value']|money), ('Orders (not cancelled)', summary['valid_orders']), ('Average order value', summary['average']|round|int|money)] %}
+  <div class="col-sm-6 col-lg-3"><div class="stat-card"><span>{{ label }}</span><strong>{{ value }}</strong></div></div>
+  {% endfor %}
+</div>
+<div class="row g-4">
+  <div class="col-lg-6"><div class="card"><div class="card-header">Top selling products</div><table class="table mb-0">
+    <thead><tr><th>Product</th><th>Units</th><th class="text-end">Value</th></tr></thead>
+    <tbody>{% for t in top %}<tr><td>{{ t['product_name'] }}</td><td>{{ t['units'] }}</td><td class="text-end">{{ t['value']|money }}</td></tr>
+      {% else %}<tr><td colspan="3" class="text-muted">No sales yet.</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+  <div class="col-lg-6"><div class="card mb-4"><div class="card-header">Recent days with orders</div><table class="table mb-0">
+    <thead><tr><th>Date</th><th>Orders</th><th class="text-end">Order value</th></tr></thead>
+    <tbody>{% for d in daily %}<tr><td>{{ d['day'] }}</td><td>{{ d['orders'] }}</td><td class="text-end">{{ d['value']|money }}</td></tr>
+      {% else %}<tr><td colspan="3" class="text-muted">No sales yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="card"><div class="card-header">Orders by status</div><div class="card-body d-flex flex-wrap gap-3">
+    {% for s in by_status %}<span>{{ status_badge(s['status']) }} {{ s['n'] }}</span>{% else %}<span class="text-muted">No orders yet.</span>{% endfor %}
+  </div></div></div>
+</div>
+{% endblock %}
