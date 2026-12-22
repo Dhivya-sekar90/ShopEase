@@ -13,7 +13,16 @@
       <img class="thumb" src="{{ url_for('static', filename='images/' ~ i['image']) }}" alt="">
       <div class="flex-grow-1">
         <h2 class="h6 mb-1">{{ i['name'] }}</h2>
-        <div class="text-muted small">{{ i['price']|money }} each &middot; Subtotal <strong>{{ i['subtotal']|money }}</strong></div>
+        {% if i['discount_percent'] > 0 %}
+        <div class="small mb-1">
+          <span class="text-muted text-decoration-line-through">{{ i['price']|money }}</span>
+          <span class="fw-bold text-success ms-1">{{ i['unit_price']|money }} each</span>
+          <span class="badge text-bg-success ms-1">{{ i['discount_percent'] }}% OFF</span>
+        </div>
+        {% else %}
+        <div class="text-muted small">{{ i['price']|money }} each</div>
+        {% endif %}
+        <div class="small">Subtotal <strong>{{ i['subtotal']|money }}</strong></div>
         {% if problems.get(i['product_id']) %}<div class="text-danger small">{{ problems[i['product_id']] }}</div>{% endif %}
       </div>
       {% if i['is_active'] and i['stock'] > 0 %}
