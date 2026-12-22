@@ -24,7 +24,17 @@
       <span class="badge text-bg-warning mt-2 align-self-start">Low Stock - {{ p['stock'] }} left</span>
       {% endif %}
       <h3 class="h6 mt-1"><a class="text-reset text-decoration-none" href="{{ url_for('shop.product_detail', product_id=p['id']) }}">{{ p['name'] }}</a></h3>
+      {% set discount = p['discount_percent']|default(0, true)|int %}
+      {% if discount > 0 %}
+      {% set discounted_price = (p['price'] * (100 - discount) + 50) // 100 %}
+      <div class="mb-2">
+        <span class="text-muted text-decoration-line-through small">{{ p['price']|money }}</span>
+        <span class="price fw-bold ms-1">{{ discounted_price|money }}</span>
+        <span class="badge text-bg-success">{{ discount }}% OFF</span>
+      </div>
+      {% else %}
       <p class="price mb-2">{{ p['price']|money }}</p>
+      {% endif %}
       <div class="mt-auto d-flex gap-2">
         <form method="post" action="{{ url_for('cart.add', product_id=p['id']) }}" class="flex-grow-1">
           {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
