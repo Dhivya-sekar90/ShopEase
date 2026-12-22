@@ -44,7 +44,7 @@ def place_order(user_id, address, expected_total):
             db.execute(
                 "INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity) "
                 "VALUES (?, ?, ?, ?, ?)",
-                (order_id, item["product_id"], item["name"], item["price"], item["quantity"]),
+                (order_id, item["product_id"], item["name"], item["unit_price"], item["quantity"]),
             )
             db.execute("UPDATE products SET stock = stock - ? WHERE id = ?",
                        (item["quantity"], item["product_id"]))
