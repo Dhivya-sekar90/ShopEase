@@ -42,6 +42,16 @@ def init_db():
     with open(schema, encoding="utf-8") as fh:
         db.executescript(fh.read())
 
+    # Add discount support to existing databases without losing product data.
+    columns = {
+        row["name"]
+        for row in db.execute("PRAGMA table_info(products)").fetchall()
+    }
+    if "discount_percent" not in columns:
+        db.execute(
+            "ALTER TABLE products ADD COLUMN discount_percent INTEGER NOT NULL DEFAULT 0"
+        )
+
     with db:
         if not db.execute("SELECT 1 FROM users WHERE role = 'admin'").fetchone():
             db.execute(
