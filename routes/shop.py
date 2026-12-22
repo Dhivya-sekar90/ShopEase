@@ -24,6 +24,15 @@ def products():
     page = parse_int(request.args.get("page", "1"), 1, 10**6) or 1
     per_page = current_app.config["PRODUCTS_PER_PAGE"]
 
+    sort = request.args.get("sort", "newest")
+    sort_options = {
+        "newest": "p.id DESC",
+        "price_low": "p.price ASC",
+        "price_high": "p.price DESC",
+        "name": "p.name COLLATE NOCASE ASC"
+    }
+    order_by = sort_options.get(sort, "p.id DESC")
+
     where, params = ["p.is_active = 1"], []
     if search:
         # Escape LIKE wildcards so they are searched literally.
@@ -39,12 +48,12 @@ def products():
     pages = max(1, -(-total // per_page))
     page = min(page, pages)
     items = query(
-        f"{PRODUCT_SELECT} WHERE {condition} ORDER BY p.id LIMIT ? OFFSET ?",
+        f"{PRODUCT_SELECT} WHERE {condition} ORDER BY {order_by} LIMIT ? OFFSET ?",
         params + [per_page, (page - 1) * per_page],
     )
     category = query("SELECT * FROM categories WHERE id = ?", (category_id,), one=True)
     return render_template("shop/products.html", products=items, search=search, category=category,
-                           total=total, page=page, pages=pages)
+                           total=total, page=page, pages=pages, sort=sort)
 
 
 @bp.route("/products/<int:product_id>")
