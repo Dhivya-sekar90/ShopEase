@@ -12,6 +12,7 @@
       <textarea class="form-control" id="description" name="description" rows="4" minlength="10" maxlength="1000" required>{{ data.get('description', '') }}</textarea></div>
     {{ field('price', 'Price (₹)', data.get('price'), 'number', col='col-md-4', attrs={'min': 1, 'max': 1000000, 'step': '0.01'}) }}
     {{ field('stock', 'Stock', data.get('stock'), 'number', col='col-md-4', attrs={'min': 0, 'max': 100000}) }}
+    {{ field('discount_percent', 'Discount Percentage (%)', data.get('discount_percent', 0), 'number', col='col-md-4', attrs={'min': 0, 'max': 100, 'step': 1}, required=false) }}
     <div class="col-md-4"><label class="form-label" for="category_id">Category</label>
       <select class="form-select" id="category_id" name="category_id" required>
         {% for c in categories %}<option value="{{ c['id'] }}" {{ 'selected' if data.get('category_id')|string == c['id']|string }}>{{ c['name'] }}</option>{% endfor %}
