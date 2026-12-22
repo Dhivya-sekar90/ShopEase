@@ -7,7 +7,17 @@
   <div class="col-md-7">
     <a class="small" href="{{ url_for('shop.products', category=product['category_id']) }}">{{ product['category_name'] }}</a>
     <h1 class="h2">{{ product['name'] }}</h1>
+    {% set discount = product['discount_percent']|default(0, true)|int %}
+    {% if discount > 0 %}
+    {% set discounted_price = (product['price'] * (100 - discount) + 50) // 100 %}
+    <div class="mb-3">
+      <span class="text-muted text-decoration-line-through">{{ product['price']|money }}</span>
+      <span class="price fs-3 fw-bold ms-2">{{ discounted_price|money }}</span>
+      <span class="badge text-bg-success">{{ discount }}% OFF</span>
+    </div>
+    {% else %}
     <p class="price fs-3">{{ product['price']|money }}</p>
+    {% endif %}
     <p>{{ product['description'] }}</p>
     {% if product['stock'] == 0 %}<p class="badge text-bg-danger">Out of stock</p>
     {% elif product['stock'] <= 5 %}<p class="badge text-bg-warning">Only {{ product['stock'] }} left</p>
