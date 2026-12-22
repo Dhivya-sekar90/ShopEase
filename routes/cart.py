@@ -10,8 +10,15 @@ bp = Blueprint("cart", __name__, url_prefix="/cart")
 
 def get_cart_items(user_id):
     return query(
-        "SELECT ci.product_id, ci.quantity, p.name, p.price, p.stock, p.image, p.is_active, "
-        "p.price * ci.quantity AS subtotal FROM cart c "
+        "SELECT ci.product_id, ci.quantity, p.name, p.price, "
+        "COALESCE(p.discount_percent, 0) AS discount_percent, "
+        "CASE WHEN COALESCE(p.discount_percent, 0) > 0 "
+        "THEN (p.price * (100 - p.discount_percent) + 50) / 100 "
+        "ELSE p.price END AS unit_price, "
+        "p.stock, p.image, p.is_active, "
+        "(CASE WHEN COALESCE(p.discount_percent, 0) > 0 "
+        "THEN (p.price * (100 - p.discount_percent) + 50) / 100 "
+        "ELSE p.price END) * ci.quantity AS subtotal FROM cart c "
         "JOIN cart_items ci ON ci.cart_id = c.id JOIN products p ON p.id = ci.product_id "
         "WHERE c.user_id = ? ORDER BY ci.id",
         (user_id,),
