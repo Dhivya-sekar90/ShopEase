@@ -24,7 +24,21 @@
     <div class="card"><div class="card-body">
       <h2 class="h5">Your order</h2>
       {% for i in items %}
-      <div class="d-flex justify-content-between small mb-1"><span>{{ i['name'] }} &times; {{ i['quantity'] }}</span><span>{{ i['subtotal']|money }}</span></div>
+      <div class="mb-3 small">
+        <div class="d-flex justify-content-between">
+          <strong>{{ i['name'] }} &times; {{ i['quantity'] }}</strong>
+          <strong>{{ i['subtotal']|money }}</strong>
+        </div>
+        {% if i['discount_percent'] > 0 %}
+        <div class="text-muted">
+          <span class="text-decoration-line-through">{{ i['price']|money }}</span>
+          <span class="text-success ms-1">{{ i['unit_price']|money }} each</span>
+          <span class="badge text-bg-success ms-1">{{ i['discount_percent'] }}% OFF</span>
+        </div>
+        {% else %}
+        <div class="text-muted">{{ i['price']|money }} each</div>
+        {% endif %}
+      </div>
       {% endfor %}
       <hr>
       <div class="d-flex justify-content-between mb-3"><strong>Total</strong><strong>{{ total|money }}</strong></div>
