@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # ShopEase – E-Commerce Management System
 
 Initial project by **Dhivya**: the foundation and core customer and admin features.
@@ -113,3 +114,6 @@ git push -u origin feature/short-name
 To add a feature area, create `routes/<name>.py` with a blueprint, register it in `routes/__init__.py` and put its pages under `templates/`.
 
 `schema.sql` only creates missing tables. If you change an existing table, teammates must delete their local database (see above) or you must provide a migration script.
+=======
+# ShopEase
+>>>>>>> origin/Dhivya
