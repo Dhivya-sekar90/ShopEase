@@ -79,7 +79,7 @@ def image_choices():
 
 def product_form(product_id=None):
     """Shared add/edit handler."""
-    data = {"image": "placeholder.svg", "is_active": 1}
+    data = {"image": "placeholder.svg", "is_active": 1, "discount_percent": 0}
     if product_id:
         row = query("SELECT * FROM products WHERE id = ?", (product_id,), one=True)
         if row is None:
@@ -89,10 +89,11 @@ def product_form(product_id=None):
     images = image_choices()
 
     if request.method == "POST":
-        data = clean(request.form, "name", "description", "price", "stock", "category_id", "image")
+        data = clean(request.form, "name", "description", "price", "stock", "category_id", "image", "discount_percent")
         data["is_active"] = 1 if request.form.get("is_active") else 0
         price = parse_price(data["price"])
         stock = parse_int(data["stock"], 0, 100000)
+        discount_percent = parse_int(data["discount_percent"] or "0", 0, 100)
         category_id = parse_int(data["category_id"], 1, 10**9)
 
         errors = []
@@ -104,6 +105,8 @@ def product_form(product_id=None):
             errors.append("Price must be between 1 and 10,00,000 with at most 2 decimals.")
         if stock is None:
             errors.append("Stock must be a whole number from 0 to 100000.")
+        if discount_percent is None:
+            errors.append("Discount must be a whole number from 0 to 100.")
         if category_id not in {c["id"] for c in categories}:
             errors.append("Select a valid category.")
         if data["image"] not in images:
@@ -111,16 +114,16 @@ def product_form(product_id=None):
 
         if not errors:
             values = (category_id, data["name"], data["description"], price, stock,
-                      data["image"], data["is_active"])
+                      data["image"], data["is_active"], discount_percent)
             if product_id:
                 execute(
                     "UPDATE products SET category_id=?, name=?, description=?, price=?, stock=?, "
-                    "image=?, is_active=? WHERE id=?", values + (product_id,))
+                    "image=?, is_active=?, discount_percent=? WHERE id=?", values + (product_id,))
                 flash("Product updated.", "success")
             else:
                 execute(
-                    "INSERT INTO products (category_id, name, description, price, stock, image, is_active) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)", values)
+                    "INSERT INTO products (category_id, name, description, price, stock, image, is_active, discount_percent) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values)
                 flash("Product added.", "success")
             return redirect(url_for("admin.products"))
         for message in errors:
