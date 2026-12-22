@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros.html" import product_card %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<div class="intro">
+  <h1 class="h2 mb-1">Welcome to ShopEase</h1>
+  <p class="mb-0 text-muted">Electronics, clothing, kitchen items, books and sports gear. Pay when the parcel reaches you.</p>
+</div>
+<div class="category-links">
+  {% for c in nav_categories %}<a href="{{ url_for('shop.products', category=c['id']) }}">{{ c['name'] }}</a>{% endfor %}
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2 class="h4 mb-0">Featured products</h2>
+  <a href="{{ url_for('shop.products') }}">View all</a>
+</div>
+<div class="row g-4">
+  {% for p in featured %}{{ product_card(p, wishlist_ids) }}{% else %}<p>No products available yet.</p>{% endfor %}
+</div>
+{% endblock %}

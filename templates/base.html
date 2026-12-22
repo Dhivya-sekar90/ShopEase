@@ -1,0 +1,89 @@
+{% set is_admin = g.user and g.user['role'] == 'admin' %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}ShopEase{% endblock %} | ShopEase</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="d-flex flex-column min-vh-100">
+<div class="notice"><div class="container">Cash on Delivery on all orders</div></div>
+<nav class="navbar navbar-expand-xl navbar-light brand-nav sticky-top">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="{{ url_for('admin.dashboard' if is_admin else 'shop.home') }}">
+      Shop<span class="accent">Ease</span>{% if is_admin %} <span class="badge text-bg-dark">Admin</span>{% endif %}
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="mainNav">
+      {% if is_admin %}
+      <ul class="navbar-nav me-auto">
+        {% for endpoint, label in [('admin.dashboard','Dashboard'), ('admin.products','Products'), ('admin.orders','Orders'), ('admin.customers','Customers'), ('admin.sales','Sales')] %}
+        <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == endpoint }}" href="{{ url_for(endpoint) }}">{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <ul class="navbar-nav me-3">
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.home') }}">Home</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.products') }}">Products</a></li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Categories</a>
+          <ul class="dropdown-menu">
+            {% for c in nav_categories %}
+            <li><a class="dropdown-item" href="{{ url_for('shop.products', category=c['id']) }}">{{ c['name'] }}</a></li>
+            {% endfor %}
+          </ul>
+        </li>
+      </ul>
+      <form class="d-flex flex-grow-1 me-xl-3 my-2 my-xl-0" action="{{ url_for('shop.products') }}" role="search">
+        <input class="form-control me-2" type="search" name="q" maxlength="80" placeholder="Search products" aria-label="Search products" value="{{ request.args.get('q', '') }}">
+        <button class="btn btn-accent" type="submit">Search</button>
+      </form>
+      {% endif %}
+      <ul class="navbar-nav ms-auto align-items-xl-center">
+        {% if is_admin %}
+        {% elif g.user %}
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('wishlist.view_wishlist') }}">Wishlist <span class="badge rounded-pill text-bg-secondary">{{ wishlist_ids|length }}</span></a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('cart.view_cart') }}">Cart <span class="badge rounded-pill badge-accent">{{ cart_count }}</span></a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('orders.history') }}">My Orders</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.profile') }}">Profile</a></li>
+        {% else %}
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Login</a></li>
+        <li class="nav-item"><a class="btn btn-brand btn-sm ms-xl-2" href="{{ url_for('auth.register') }}">Register</a></li>
+        {% endif %}
+        {% if g.user %}
+        <li class="nav-item">
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-secondary btn-sm ms-xl-2" type="submit">Logout</button>
+          </form>
+        </li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container py-4 flex-grow-1">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+  <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+    {{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+  </div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="brand-footer py-4 mt-4">
+  <div class="container d-flex flex-wrap justify-content-between gap-2">
+    <span>&copy; ShopEase &middot; E-Commerce Management System</span>
+    <span><a href="{{ url_for('shop.products') }}">All products</a> &middot; <a href="{{ url_for('admin.login') }}">Admin login</a></span>
+  </div>
+</footer>
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

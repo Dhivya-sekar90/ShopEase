@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, product_card %}
+{% block title %}Wishlist{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Your wishlist</h1>
+<div class="row g-4">
+  {% for p in products %}
+    {% if p['is_active'] %}{{ product_card(p, wishlist_ids) }}
+    {% else %}
+    <div class="col-12 col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
+      <h2 class="h6">{{ p['name'] }}</h2><p class="text-muted">No longer available.</p>
+      <form method="post" action="{{ url_for('wishlist.remove', product_id=p['id']) }}">{{ csrf() }}<button class="btn btn-outline-danger btn-sm">Remove</button></form>
+    </div></div></div>
+    {% endif %}
+  {% else %}
+  <div class="col-12"><div class="empty">Your wishlist is empty. <a href="{{ url_for('shop.products') }}">Browse products</a></div></div>
+  {% endfor %}
+</div>
+{% endblock %}

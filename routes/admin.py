@@ -1,0 +1,264 @@
+"""Administrator login, dashboard, products, stock, customers, orders and sales."""
+import os
+
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from werkzeug.security import check_password_hash
+
+from database.db import execute, get_db, query
+from utils.helpers import ORDER_FLOW, next_statuses
+from utils.security import admin_required, login_user
+from utils.validators import clean, parse_int, parse_price
+
+bp = Blueprint("admin", __name__, url_prefix="/admin")
+
+LOW_STOCK = 5
+
+
+@bp.route("/login", methods=["GET", "POST"])
+def login():
+    if g.user and g.user["role"] == "admin":
+        return redirect(url_for("admin.dashboard"))
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        user = query("SELECT * FROM users WHERE email = ? AND role = 'admin'", (email,), one=True)
+        if user and check_password_hash(user["password_hash"], request.form.get("password", "")):
+            login_user(user)
+            return redirect(url_for("admin.dashboard"))
+        flash("Invalid administrator credentials.", "danger")
+    return render_template("admin/login.html")
+
+
+@bp.route("/")
+@admin_required
+def dashboard():
+    stats = query(
+        "SELECT (SELECT COUNT(*) FROM products) AS products, "
+        "(SELECT COUNT(*) FROM users WHERE role = 'customer') AS customers, "
+        "(SELECT COUNT(*) FROM orders) AS orders, "
+        "(SELECT COALESCE(SUM(total), 0) FROM orders WHERE status = 'Delivered') AS revenue",
+        one=True,
+    )
+    recent = query(
+        "SELECT o.*, u.name AS customer FROM orders o JOIN users u ON u.id = o.user_id "
+        "ORDER BY o.id DESC LIMIT 5"
+    )
+    low_stock = query(
+        "SELECT * FROM products WHERE is_active = 1 AND stock <= ? ORDER BY stock", (LOW_STOCK,)
+    )
+    return render_template("admin/dashboard.html", stats=stats, recent=recent, low_stock=low_stock)
+
+
+@bp.route("/customers")
+@admin_required
+def customers():
+    rows = query(
+        "SELECT u.id, u.name, u.email, u.phone, u.created_at, COUNT(o.id) AS order_count "
+        "FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE u.role = 'customer' "
+        "GROUP BY u.id ORDER BY u.id DESC"
+    )
+    return render_template("admin/customers.html", customers=rows)
+
+
+# ---------------------------------------------------------------- Products
+
+@bp.route("/products")
+@admin_required
+def products():
+    rows = query(
+        "SELECT p.*, c.name AS category_name FROM products p "
+        "JOIN categories c ON c.id = p.category_id ORDER BY p.id DESC"
+    )
+    return render_template("admin/products.html", products=rows, low_stock=LOW_STOCK)
+
+
+def image_choices():
+    folder = os.path.join(current_app.static_folder, "images")
+    allowed = (".svg", ".png", ".jpg", ".jpeg", ".webp")
+    return sorted(name for name in os.listdir(folder) if name.lower().endswith(allowed))
+
+
+def product_form(product_id=None):
+    """Shared add/edit handler."""
+    data = {"image": "placeholder.svg", "is_active": 1}
+    if product_id:
+        row = query("SELECT * FROM products WHERE id = ?", (product_id,), one=True)
+        if row is None:
+            abort(404)
+        data = dict(row, price=f"{row['price'] / 100:.2f}")
+    categories = query("SELECT * FROM categories ORDER BY name")
+    images = image_choices()
+
+    if request.method == "POST":
+        data = clean(request.form, "name", "description", "price", "stock", "category_id", "image")
+        data["is_active"] = 1 if request.form.get("is_active") else 0
+        price = parse_price(data["price"])
+        stock = parse_int(data["stock"], 0, 100000)
+        category_id = parse_int(data["category_id"], 1, 10**9)
+
+        errors = []
+        if not 2 <= len(data["name"]) <= 100:
+            errors.append("Name must be 2-100 characters.")
+        if not 10 <= len(data["description"]) <= 1000:
+            errors.append("Description must be 10-1000 characters.")
+        if price is None:
+            errors.append("Price must be between 1 and 10,00,000 with at most 2 decimals.")
+        if stock is None:
+            errors.append("Stock must be a whole number from 0 to 100000.")
+        if category_id not in {c["id"] for c in categories}:
+            errors.append("Select a valid category.")
+        if data["image"] not in images:
+            errors.append("Select a valid image.")
+
+        if not errors:
+            values = (category_id, data["name"], data["description"], price, stock,
+                      data["image"], data["is_active"])
+            if product_id:
+                execute(
+                    "UPDATE products SET category_id=?, name=?, description=?, price=?, stock=?, "
+                    "image=?, is_active=? WHERE id=?", values + (product_id,))
+                flash("Product updated.", "success")
+            else:
+                execute(
+                    "INSERT INTO products (category_id, name, description, price, stock, image, is_active) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)", values)
+                flash("Product added.", "success")
+            return redirect(url_for("admin.products"))
+        for message in errors:
+            flash(message, "danger")
+
+    return render_template("admin/product_form.html", data=data, categories=categories,
+                           images=images, product_id=product_id)
+
+
+@bp.route("/products/add", methods=["GET", "POST"])
+@admin_required
+def add_product():
+    return product_form()
+
+
+@bp.route("/products/<int:product_id>/edit", methods=["GET", "POST"])
+@admin_required
+def edit_product(product_id):
+    return product_form(product_id)
+
+
+@bp.post("/products/<int:product_id>/stock")
+@admin_required
+def update_stock(product_id):
+    stock = parse_int(request.form.get("stock", ""), 0, 100000)
+    if stock is None:
+        flash("Stock must be a whole number from 0 to 100000.", "danger")
+    elif execute("UPDATE products SET stock = ? WHERE id = ?", (stock, product_id)).rowcount:
+        flash("Stock updated.", "success")
+    else:
+        abort(404)
+    return redirect(url_for("admin.products"))
+
+
+@bp.post("/products/<int:product_id>/toggle")
+@admin_required
+def toggle_product(product_id):
+    if not execute("UPDATE products SET is_active = 1 - is_active WHERE id = ?", (product_id,)).rowcount:
+        abort(404)
+    flash("Product status changed.", "success")
+    return redirect(url_for("admin.products"))
+
+
+@bp.post("/products/<int:product_id>/delete")
+@admin_required
+def delete_product(product_id):
+    if not query("SELECT 1 FROM products WHERE id = ?", (product_id,), one=True):
+        abort(404)
+    if query("SELECT 1 FROM order_items WHERE product_id = ?", (product_id,), one=True):
+        execute("UPDATE products SET is_active = 0 WHERE id = ?", (product_id,))
+        flash("This product appears in orders, so it was deactivated instead of deleted.", "warning")
+    else:
+        execute("DELETE FROM products WHERE id = ?", (product_id,))
+        flash("Product deleted.", "success")
+    return redirect(url_for("admin.products"))
+
+
+# ---------------------------------------------------------------- Orders and sales
+
+@bp.route("/orders")
+@admin_required
+def orders():
+    status = request.args.get("status", "")
+    sql = "SELECT o.*, u.name AS customer FROM orders o JOIN users u ON u.id = o.user_id"
+    params = ()
+    if status in ORDER_FLOW + ["Cancelled"]:
+        sql += " WHERE o.status = ?"
+        params = (status,)
+    else:
+        status = ""
+    return render_template("admin/orders.html", orders=query(sql + " ORDER BY o.id DESC", params),
+                           status=status)
+
+
+@bp.route("/orders/<int:order_id>")
+@admin_required
+def order_detail(order_id):
+    order = query(
+        "SELECT o.*, u.name AS customer, u.email, a.full_name, a.phone, a.line1, a.line2, a.city, "
+        "a.state, a.pincode, p.method AS payment_method, p.status AS payment_status FROM orders o "
+        "JOIN users u ON u.id = o.user_id JOIN addresses a ON a.id = o.address_id "
+        "JOIN payments p ON p.order_id = o.id WHERE o.id = ?",
+        (order_id,), one=True,
+    )
+    if order is None:
+        abort(404)
+    items = query("SELECT * FROM order_items WHERE order_id = ?", (order_id,))
+    return render_template("admin/order_detail.html", order=order, items=items,
+                           choices=next_statuses(order["status"]))
+
+
+@bp.post("/orders/<int:order_id>/status")
+@admin_required
+def update_status(order_id):
+    new_status = request.form.get("status", "")
+    db = get_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        order = db.execute("SELECT status FROM orders WHERE id = ?", (order_id,)).fetchone()
+        if order is None:
+            abort(404)
+        if new_status not in next_statuses(order["status"]):
+            flash("That status change is not allowed.", "danger")
+        else:
+            db.execute(
+                "UPDATE orders SET status = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+                (new_status, order_id))
+            if new_status == "Delivered":
+                db.execute("UPDATE payments SET status = 'Paid' WHERE order_id = ?", (order_id,))
+            elif new_status == "Cancelled":
+                db.execute("UPDATE payments SET status = 'Cancelled' WHERE order_id = ?", (order_id,))
+                for item in db.execute(
+                        "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
+                        (order_id,)).fetchall():
+                    db.execute("UPDATE products SET stock = stock + ? WHERE id = ?",
+                               (item["quantity"], item["product_id"]))
+            flash(f"Order #{order_id} is now {new_status}.", "success")
+    return redirect(url_for("admin.order_detail", order_id=order_id))
+
+
+@bp.route("/sales")
+@admin_required
+def sales():
+    summary = query(
+        "SELECT COALESCE(SUM(CASE WHEN status = 'Delivered' THEN total END), 0) AS delivered, "
+        "COALESCE(SUM(CASE WHEN status NOT IN ('Delivered', 'Cancelled') THEN total END), 0) AS open_value, "
+        "COALESCE(SUM(status != 'Cancelled'), 0) AS valid_orders, "
+        "COALESCE(AVG(CASE WHEN status != 'Cancelled' THEN total END), 0) AS average FROM orders",
+        one=True,
+    )
+    daily = query(
+        "SELECT date(created_at) AS day, COUNT(*) AS orders, SUM(total) AS value FROM orders "
+        "WHERE status != 'Cancelled' GROUP BY day ORDER BY day DESC LIMIT 14"
+    )
+    top = query(
+        "SELECT i.product_name, SUM(i.quantity) AS units, SUM(i.quantity * i.unit_price) AS value "
+        "FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status != 'Cancelled' "
+        "GROUP BY i.product_id, i.product_name ORDER BY units DESC LIMIT 10"
+    )
+    by_status = query("SELECT status, COUNT(*) AS n FROM orders GROUP BY status")
+    return render_template("admin/sales.html", summary=summary, daily=daily, top=top, by_status=by_status)

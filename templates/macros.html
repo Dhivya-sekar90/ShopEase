@@ -1,0 +1,80 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro field(name, label, value='', type='text', required=true, col='col-12', attrs={}) %}
+<div class="{{ col }}">
+  <label class="form-label" for="{{ name }}">{{ label }}</label>
+  <input class="form-control" id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value or '' }}"
+         {% if required %}required{% endif %}{{ attrs|xmlattr }}>
+</div>
+{% endmacro %}
+
+{% macro status_badge(status) %}<span class="badge text-bg-{{ STATUS_COLOURS[status] }}">{{ status }}</span>{% endmacro %}
+
+{% macro product_card(p, wishlist_ids) %}
+<div class="col-12 col-sm-6 col-lg-3">
+  <div class="card product-card h-100">
+    <a href="{{ url_for('shop.product_detail', product_id=p['id']) }}">
+      <img class="card-img-top" src="{{ url_for('static', filename='images/' ~ p['image']) }}" alt="{{ p['name'] }}">
+    </a>
+    <div class="card-body d-flex flex-column">
+      <small class="text-muted">{{ p['category_name'] }}</small>
+      <h3 class="h6 mt-1"><a class="text-reset text-decoration-none" href="{{ url_for('shop.product_detail', product_id=p['id']) }}">{{ p['name'] }}</a></h3>
+      <p class="price mb-2">{{ p['price']|money }}</p>
+      <div class="mt-auto d-flex gap-2">
+        <form method="post" action="{{ url_for('cart.add', product_id=p['id']) }}" class="flex-grow-1">
+          {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn btn-brand btn-sm w-100" {% if p['stock'] == 0 %}disabled{% endif %}>
+            {{ 'Out of stock' if p['stock'] == 0 else 'Add to cart' }}
+          </button>
+        </form>
+        {% set wished = p['id'] in wishlist_ids %}
+        <form method="post" action="{{ url_for('wishlist.remove' if wished else 'wishlist.add', product_id=p['id']) }}">
+          {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn btn-outline-danger btn-sm" title="{{ 'Remove from wishlist' if wished else 'Add to wishlist' }}" aria-label="{{ 'Remove from wishlist' if wished else 'Add to wishlist' }}">{{ '♥' if wished else '♡' }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro tracker(status) %}
+{% if status == 'Cancelled' %}
+<div class="alert alert-danger mb-0">This order was cancelled.</div>
+{% else %}
+<ol class="tracker">
+  {% set current = ORDER_FLOW.index(status) %}
+  {% for step in ORDER_FLOW %}
+  <li class="{{ 'done' if loop.index0 <= current }}" {% if loop.index0 == current %}aria-current="step"{% endif %}>{{ step }}</li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% endmacro %}
+
+{% macro order_summary(order, items) %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card"><div class="table-responsive">
+      <table class="table mb-0 align-middle">
+        <thead><tr><th>Product</th><th>Price</th><th>Qty</th><th class="text-end">Subtotal</th></tr></thead>
+        <tbody>
+          {% for i in items %}
+          <tr><td>{{ i['product_name'] }}</td><td>{{ i['unit_price']|money }}</td><td>{{ i['quantity'] }}</td>
+              <td class="text-end">{{ (i['unit_price'] * i['quantity'])|money }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th colspan="3">Total</th><th class="text-end">{{ order['total']|money }}</th></tr></tfoot>
+      </table>
+    </div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Delivery address</h2>
+      <p class="mb-3">{{ order['full_name'] }}<br>{{ order['line1'] }}{% if order['line2'] %}, {{ order['line2'] }}{% endif %}<br>
+        {{ order['city'] }}, {{ order['state'] }} - {{ order['pincode'] }}<br>Phone: {{ order['phone'] }}</p>
+      <h2 class="h6">Payment</h2>
+      <p class="mb-0">{{ order['payment_method'] }} ({{ order['payment_status'] }})</p>
+    </div></div>
+  </div>
+</div>
+{% endmacro %}

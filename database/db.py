@@ -1,0 +1,69 @@
+"""SQLite connection helpers. All queries use ? placeholders."""
+import os
+import sqlite3
+
+from flask import current_app, g
+from werkzeug.security import generate_password_hash
+
+from database.seed import CATEGORIES, PRODUCTS
+
+
+def get_db():
+    if "db" not in g:
+        g.db = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+def query(sql, params=(), one=False):
+    cursor = get_db().execute(sql, params)
+    return cursor.fetchone() if one else cursor.fetchall()
+
+
+def execute(sql, params=()):
+    """Run a single write statement and commit it."""
+    db = get_db()
+    with db:
+        return db.execute(sql, params)
+
+
+def close_db(_error=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    """Create missing tables and seed initial data. Safe to run on every start."""
+    os.makedirs(os.path.dirname(current_app.config["DATABASE"]), exist_ok=True)
+    db = get_db()
+    schema = os.path.join(os.path.dirname(__file__), "schema.sql")
+    with open(schema, encoding="utf-8") as fh:
+        db.executescript(fh.read())
+
+    with db:
+        if not db.execute("SELECT 1 FROM users WHERE role = 'admin'").fetchone():
+            db.execute(
+                "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'admin')",
+                (
+                    "Store Admin",
+                    current_app.config["ADMIN_EMAIL"].lower(),
+                    generate_password_hash(current_app.config["ADMIN_PASSWORD"]),
+                ),
+            )
+        if not db.execute("SELECT 1 FROM categories").fetchone():
+            db.executemany("INSERT INTO categories (name) VALUES (?)", [(c,) for c in CATEGORIES])
+            ids = {row["name"]: row["id"] for row in db.execute("SELECT id, name FROM categories")}
+            db.executemany(
+                "INSERT INTO products (category_id, name, description, price, stock, image) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    (ids[category], name, description, rupees * 100, stock, image)
+                    for category, name, description, rupees, stock, image in PRODUCTS
+                ],
+            )
+
+
+def init_app(app):
+    app.teardown_appcontext(close_db)

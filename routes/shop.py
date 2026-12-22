@@ -1,0 +1,59 @@
+"""Homepage, product listing, category browsing, search and product details."""
+from flask import Blueprint, abort, current_app, render_template, request
+
+from database.db import query
+from utils.validators import parse_int
+
+bp = Blueprint("shop", __name__)
+
+PRODUCT_SELECT = (
+    "SELECT p.*, c.name AS category_name FROM products p JOIN categories c ON c.id = p.category_id"
+)
+
+
+@bp.route("/")
+def home():
+    featured = query(f"{PRODUCT_SELECT} WHERE p.is_active = 1 AND p.stock > 0 ORDER BY p.id LIMIT 8")
+    return render_template("shop/home.html", featured=featured)
+
+
+@bp.route("/products")
+def products():
+    search = request.args.get("q", "").strip()[:80]
+    category_id = parse_int(request.args.get("category", ""), 1, 10**9)
+    page = parse_int(request.args.get("page", "1"), 1, 10**6) or 1
+    per_page = current_app.config["PRODUCTS_PER_PAGE"]
+
+    where, params = ["p.is_active = 1"], []
+    if search:
+        # Escape LIKE wildcards so they are searched literally.
+        term = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        where.append("(p.name LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')")
+        params += [f"%{term}%"] * 2
+    if category_id:
+        where.append("p.category_id = ?")
+        params.append(category_id)
+    condition = " AND ".join(where)
+
+    total = query(f"SELECT COUNT(*) AS n FROM products p WHERE {condition}", params, one=True)["n"]
+    pages = max(1, -(-total // per_page))
+    page = min(page, pages)
+    items = query(
+        f"{PRODUCT_SELECT} WHERE {condition} ORDER BY p.id LIMIT ? OFFSET ?",
+        params + [per_page, (page - 1) * per_page],
+    )
+    category = query("SELECT * FROM categories WHERE id = ?", (category_id,), one=True)
+    return render_template("shop/products.html", products=items, search=search, category=category,
+                           total=total, page=page, pages=pages)
+
+
+@bp.route("/products/<int:product_id>")
+def product_detail(product_id):
+    product = query(f"{PRODUCT_SELECT} WHERE p.id = ? AND p.is_active = 1", (product_id,), one=True)
+    if product is None:
+        abort(404)
+    related = query(
+        f"{PRODUCT_SELECT} WHERE p.is_active = 1 AND p.category_id = ? AND p.id != ? LIMIT 4",
+        (product["category_id"], product_id),
+    )
+    return render_template("shop/product_detail.html", product=product, related=related)

@@ -1,0 +1,129 @@
+"""Checkout, order placement, confirmation, history and tracking."""
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+
+from database.db import get_db, query
+from routes.cart import get_cart_items, item_problem
+from utils.security import customer_required
+from utils.validators import clean, validate_address
+
+bp = Blueprint("orders", __name__)
+
+ADDRESS_FIELDS = ("full_name", "phone", "line1", "line2", "city", "state", "pincode")
+
+
+class CheckoutError(Exception):
+    pass
+
+
+def place_order(user_id, address, expected_total):
+    """Create address, order, items and payment, and reduce stock, in one transaction."""
+    db = get_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")  # lock so two customers cannot buy the same last item
+        items = get_cart_items(user_id)
+        if not items:
+            raise CheckoutError("Your cart is empty.")
+        for item in items:
+            problem = item_problem(item)
+            if problem:
+                raise CheckoutError(f"{item['name']}: {problem}")
+        total = sum(item["subtotal"] for item in items)
+        if str(total) != expected_total:
+            raise CheckoutError("Prices or quantities changed. Please review your order and confirm again.")
+
+        columns = ", ".join(ADDRESS_FIELDS)
+        address_id = db.execute(
+            f"INSERT INTO addresses (user_id, {columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [user_id] + [address[f] for f in ADDRESS_FIELDS],
+        ).lastrowid
+        order_id = db.execute(
+            "INSERT INTO orders (user_id, address_id, total) VALUES (?, ?, ?)",
+            (user_id, address_id, total),
+        ).lastrowid
+        for item in items:
+            db.execute(
+                "INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (order_id, item["product_id"], item["name"], item["price"], item["quantity"]),
+            )
+            db.execute("UPDATE products SET stock = stock - ? WHERE id = ?",
+                       (item["quantity"], item["product_id"]))
+        db.execute("INSERT INTO payments (order_id, amount) VALUES (?, ?)", (order_id, total))
+        db.execute("DELETE FROM cart_items WHERE cart_id = (SELECT id FROM cart WHERE user_id = ?)",
+                   (user_id,))
+    return order_id
+
+
+@bp.route("/checkout", methods=["GET", "POST"])
+@customer_required
+def checkout():
+    items = get_cart_items(g.user["id"])
+    if not items:
+        flash("Your cart is empty.", "warning")
+        return redirect(url_for("shop.products"))
+    if any(item_problem(i) for i in items):
+        flash("Please fix the highlighted items before checkout.", "warning")
+        return redirect(url_for("cart.view_cart"))
+
+    if request.method == "POST":
+        data = clean(request.form, *ADDRESS_FIELDS)
+        errors = validate_address(data)
+        if request.form.get("payment_method") != "cod":
+            errors.append("Only Cash on Delivery is available.")
+        if not errors:
+            try:
+                order_id = place_order(g.user["id"], data, request.form.get("expected_total"))
+                return redirect(url_for("orders.confirmation", order_id=order_id))
+            except CheckoutError as error:
+                flash(str(error), "warning")
+                return redirect(url_for("cart.view_cart"))
+        for message in errors:
+            flash(message, "danger")
+    else:
+        last = query("SELECT * FROM addresses WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+                     (g.user["id"],), one=True)
+        data = dict(last) if last else {"full_name": g.user["name"], "phone": g.user["phone"]}
+
+    return render_template("shop/checkout.html", items=items, data=data,
+                           total=sum(i["subtotal"] for i in items))
+
+
+def get_own_order(order_id):
+    """404 for missing orders and for orders that belong to someone else."""
+    order = query(
+        "SELECT o.*, a.full_name, a.phone, a.line1, a.line2, a.city, a.state, a.pincode, "
+        "p.method AS payment_method, p.status AS payment_status FROM orders o "
+        "JOIN addresses a ON a.id = o.address_id JOIN payments p ON p.order_id = o.id "
+        "WHERE o.id = ? AND o.user_id = ?",
+        (order_id, g.user["id"]),
+        one=True,
+    )
+    if order is None:
+        abort(404)
+    items = query("SELECT * FROM order_items WHERE order_id = ?", (order_id,))
+    return order, items
+
+
+@bp.route("/orders")
+@customer_required
+def history():
+    orders = query(
+        "SELECT o.*, SUM(i.quantity) AS item_count FROM orders o "
+        "JOIN order_items i ON i.order_id = o.id WHERE o.user_id = ? GROUP BY o.id ORDER BY o.id DESC",
+        (g.user["id"],),
+    )
+    return render_template("account/orders.html", orders=orders)
+
+
+@bp.route("/orders/<int:order_id>")
+@customer_required
+def detail(order_id):
+    order, items = get_own_order(order_id)
+    return render_template("account/order_detail.html", order=order, items=items)
+
+
+@bp.route("/orders/<int:order_id>/confirmation")
+@customer_required
+def confirmation(order_id):
+    order, items = get_own_order(order_id)
+    return render_template("account/confirmation.html", order=order, items=items)

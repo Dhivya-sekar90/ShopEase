@@ -1,0 +1,213 @@
+"""End-to-end workflow tests using Flask's test client and a temporary database."""
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from app import create_app  # noqa: E402
+from database.db import query  # noqa: E402
+
+ADDRESS = {"full_name": "Asha Kumar", "phone": "9876543210", "line1": "12 Lake View Road",
+           "line2": "", "city": "Chennai", "state": "Tamil Nadu", "pincode": "600001",
+           "payment_method": "cod"}
+
+
+class ShopEaseTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.app = create_app({"TESTING": True, "DATABASE": os.path.join(self.folder.name, "t.db"),
+                               "ADMIN_EMAIL": "admin@shopease.com", "ADMIN_PASSWORD": "Admin@123"})
+        self.client = self.app.test_client()
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    # ---- helpers
+    def token(self, client):
+        client.get("/login")
+        with client.session_transaction() as session:
+            if "_csrf" not in session:
+                session["_csrf"] = "test-token"
+            return session["_csrf"]
+
+    def post(self, url, data=None, client=None, follow=True):
+        client = client or self.client
+        return client.post(url, data={**(data or {}), "csrf_token": self.token(client)},
+                           follow_redirects=follow)
+
+    def row(self, sql, params=()):
+        with self.app.app_context():
+            return query(sql, params, one=True)
+
+    def register(self, email="asha@example.com", client=None):
+        return self.post("/register", {"name": "Asha", "email": email, "phone": "9876543210",
+                                       "password": "Secret123", "confirm_password": "Secret123"}, client)
+
+    def login(self, email="asha@example.com", client=None):
+        return self.post("/login", {"email": email, "password": "Secret123"}, client)
+
+    def admin(self):
+        client = self.app.test_client()
+        page = self.post("/admin/login", {"email": "admin@shopease.com", "password": "Admin@123"}, client)
+        self.assertIn(b"Dashboard", page.data)
+        return client
+
+    def order(self, quantity=2, product=1):
+        self.register()
+        self.login()
+        self.post(f"/cart/add/{product}", {"quantity": str(quantity)})
+        price = self.row("SELECT price FROM products WHERE id=?", (product,))["price"]
+        return self.post("/checkout", {**ADDRESS, "expected_total": str(price * quantity)})
+
+    # ---- customer workflows
+    def test_registration_login_profile_logout(self):
+        self.assertIn(b"Account created", self.register().data)
+        self.assertIn(b"already exists", self.register("ASHA@example.com").data)
+        stored = self.row("SELECT password_hash FROM users WHERE email='asha@example.com'")[0]
+        self.assertNotIn("Secret123", stored)
+        self.assertIn(b"Invalid email or password",
+                      self.post("/login", {"email": "asha@example.com", "password": "wrong"}).data)
+        self.assertIn(b"Welcome back", self.login().data)
+        self.assertIn(b"Profile updated",
+                      self.post("/profile", {"name": "Asha K", "phone": "9123456780"}).data)
+        self.assertIn(b"Password changed", self.post("/profile", {
+            "action": "password", "current_password": "Secret123",
+            "password": "Newpass123", "confirm_password": "Newpass123"}).data)
+        self.assertIn(b"logged out", self.post("/logout").data)
+        self.assertEqual(self.client.get("/profile").status_code, 302)
+
+    def test_invalid_registration(self):
+        page = self.post("/register", {"name": "A", "email": "bad", "phone": "123",
+                                       "password": "short", "confirm_password": "other"})
+        for text in (b"Name must be", b"valid email", b"10-digit", b"Password must", b"do not match"):
+            self.assertIn(text, page.data)
+
+    def test_browsing_category_search_detail(self):
+        self.assertIn(b"Featured products", self.client.get("/").data)
+        self.assertIn(b"12 products", self.client.get("/products").data)
+        self.assertIn(b"3 products", self.client.get("/products?category=1").data)
+        self.assertIn(b"Yoga Mat", self.client.get("/products?q=yoga").data)
+        self.assertIn(b"0 products", self.client.get("/products?q=%25_").data)
+        self.assertEqual(self.client.get("/products?category=abc&page=zz").status_code, 200)
+        self.assertIn(b"Add to cart", self.client.get("/products/1").data)
+        self.assertEqual(self.client.get("/products/999").status_code, 404)
+
+    def test_cart_and_wishlist(self):
+        self.register()
+        self.login()
+        self.assertIn(b"added to your cart", self.post("/cart/add/1", {"quantity": "1"}).data)
+        self.post("/cart/add/1", {"quantity": "2"})
+        self.assertEqual(self.row("SELECT quantity FROM cart_items")[0], 3)
+        self.assertIn(b"Cart updated", self.post("/cart/update/1", {"quantity": "5"}).data)
+        for bad in ("0", "-1", "11", "abc"):
+            self.post("/cart/update/1", {"quantity": bad})
+        self.assertEqual(self.row("SELECT quantity FROM cart_items")[0], 5)
+        self.assertIn(b"out of stock", self.post("/cart/add/12", {"quantity": "1"}).data)
+        self.post("/cart/remove/1")
+        self.assertIsNone(self.row("SELECT 1 FROM cart_items"))
+        self.post("/wishlist/add/2")
+        self.post("/wishlist/add/2")
+        self.assertEqual(self.row("SELECT COUNT(*) FROM wishlist")[0], 1)
+        self.assertIn(b"Smart Watch", self.client.get("/wishlist/").data)
+        self.post("/wishlist/remove/2")
+        self.assertIn(b"wishlist is empty", self.client.get("/wishlist/").data)
+
+    def test_checkout_history_tracking(self):
+        page = self.order()
+        self.assertIn(b"Your order is placed", page.data)
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id=1")[0], 23)
+        self.assertEqual(self.row("SELECT total FROM orders")[0], 499800)
+        self.assertEqual(self.row("SELECT method FROM payments")[0], "Cash on Delivery")
+        self.assertIsNone(self.row("SELECT 1 FROM cart_items"))
+        self.assertIn(b"Track order", self.client.get("/orders").data)
+        self.assertIn(b"Out for Delivery", self.client.get("/orders/1").data)
+
+    def test_checkout_validation_and_stale_total(self):
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        bad = self.post("/checkout", {**ADDRESS, "pincode": "12", "expected_total": "249900"})
+        self.assertIn(b"6-digit PIN", bad.data)
+        stale = self.post("/checkout", {**ADDRESS, "expected_total": "1"})
+        self.assertIn(b"changed", stale.data)
+        self.assertIsNone(self.row("SELECT 1 FROM orders"))
+
+    # ---- admin workflows
+    def test_admin_products(self):
+        admin = self.admin()
+        data = {"name": "Test Item", "description": "A product used for testing.", "price": "149.50",
+                "stock": "7", "category_id": "1", "image": "placeholder.svg", "is_active": "1"}
+        self.assertIn(b"Product added", self.post("/admin/products/add", data, admin).data)
+        pid = self.row("SELECT id FROM products WHERE name='Test Item'")[0]
+        self.post(f"/admin/products/{pid}/edit", {**data, "name": "Edited Item"}, admin)
+        self.assertEqual(self.row("SELECT name, price FROM products WHERE id=?", (pid,))[0], "Edited Item")
+        self.post(f"/admin/products/{pid}/stock", {"stock": "99"}, admin)
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id=?", (pid,))[0], 99)
+        self.post(f"/admin/products/{pid}/toggle", client=admin)
+        self.assertEqual(self.client.get(f"/products/{pid}").status_code, 404)
+        self.post(f"/admin/products/{pid}/delete", client=admin)
+        self.assertIsNone(self.row("SELECT 1 FROM products WHERE id=?", (pid,)))
+        bad = self.post("/admin/products/add", {**data, "price": "NaN", "stock": "-1",
+                                                 "image": "../app.py"}, admin)
+        for text in (b"Price must", b"Stock must", b"valid image"):
+            self.assertIn(text, bad.data)
+
+    def test_admin_orders_sales_and_delivery(self):
+        self.order()
+        admin = self.admin()
+        for url in ("/admin/", "/admin/customers", "/admin/orders", "/admin/orders/1", "/admin/sales"):
+            self.assertEqual(admin.get(url).status_code, 200, url)
+        self.assertIn(b"not allowed",
+                      self.post("/admin/orders/1/status", {"status": "Delivered"}, admin).data)
+        for status in ("Confirmed", "Shipped", "Out for Delivery", "Delivered"):
+            self.post("/admin/orders/1/status", {"status": status}, admin)
+        self.assertEqual(self.row("SELECT status FROM orders")[0], "Delivered")
+        self.assertEqual(self.row("SELECT status FROM payments")[0], "Paid")
+        self.assertTrue(re.search("₹4,998.00".encode(), admin.get("/admin/sales").data))
+        self.assertIn(b"deactivated instead",
+                      self.post("/admin/products/1/delete", client=admin).data)
+
+    def test_cancel_restores_stock(self):
+        self.order()
+        admin = self.admin()
+        self.post("/admin/orders/1/status", {"status": "Cancelled"}, admin)
+        self.post("/admin/orders/1/status", {"status": "Cancelled"}, admin)
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id=1")[0], 25)
+
+    # ---- access control
+    def test_access_restrictions(self):
+        self.order()
+        admin_urls = ("/admin/", "/admin/products", "/admin/products/add", "/admin/orders",
+                      "/admin/orders/1", "/admin/customers", "/admin/sales")
+        for url in admin_urls:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+            self.assertEqual(self.app.test_client().get(url).status_code, 302, url)
+        self.assertEqual(self.post("/admin/products/1/delete").status_code, 403)
+        self.assertEqual(self.post("/admin/orders/1/status", {"status": "Confirmed"}).status_code, 403)
+
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        self.assertEqual(other.get("/orders/1").status_code, 404)
+        self.assertEqual(other.get("/orders/1/confirmation").status_code, 404)
+
+        # admin and customer logins are not interchangeable
+        fresh = self.app.test_client()
+        self.assertIn(b"Invalid", self.post(
+            "/login", {"email": "admin@shopease.com", "password": "Admin@123"}, fresh).data)
+        self.assertIn(b"Invalid administrator", self.post(
+            "/admin/login", {"email": "asha@example.com", "password": "Secret123"}, fresh).data)
+
+    def test_csrf_and_open_redirect(self):
+        self.register()
+        self.assertEqual(self.client.post("/login", data={}).status_code, 400)
+        response = self.post("/login?next=//evil.example", {"email": "asha@example.com",
+                                                          "password": "Secret123"}, follow=False)
+        self.assertEqual(response.headers["Location"], "/")
+
+
+if __name__ == "__main__":
+    unittest.main()
