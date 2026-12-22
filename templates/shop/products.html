@@ -10,6 +10,24 @@
   <a class="btn btn-sm {{ 'btn-brand' if category and category['id'] == c['id'] else 'btn-outline-brand' }}" href="{{ url_for('shop.products', category=c['id'], q=search or none) }}">{{ c['name'] }}</a>
   {% endfor %}
 </div>
+<form method="GET" action="{{ url_for('shop.products') }}" class="mb-4">
+  {% if search %}
+  <input type="hidden" name="q" value="{{ search }}">
+  {% endif %}
+  {% if category %}
+  <input type="hidden" name="category" value="{{ category['id'] }}">
+  {% endif %}
+  <div class="d-flex align-items-center gap-2">
+    <label for="sort" class="form-label mb-0">Sort by:</label>
+    <select name="sort" id="sort" class="form-select w-auto" onchange="this.form.submit()">
+      <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest First</option>
+      <option value="price_low" {{ 'selected' if sort == 'price_low' }}>Price: Low to High</option>
+      <option value="price_high" {{ 'selected' if sort == 'price_high' }}>Price: High to Low</option>
+      <option value="name" {{ 'selected' if sort == 'name' }}>Name: A to Z</option>
+    </select>
+  </div>
+</form>
+
 <div class="row g-4">
   {% for p in products %}{{ product_card(p, wishlist_ids) }}
   {% else %}<div class="col-12"><div class="empty">No products found. <a href="{{ url_for('shop.products') }}">See everything</a></div></div>{% endfor %}
@@ -17,7 +35,7 @@
 {% if pages > 1 %}
 <nav class="mt-4" aria-label="Pages"><ul class="pagination justify-content-center">
   {% for n in range(1, pages + 1) %}
-  <li class="page-item {{ 'active' if n == page }}"><a class="page-link" href="{{ url_for('shop.products', page=n, q=search or none, category=category['id'] if category else none) }}">{{ n }}</a></li>
+  <li class="page-item {{ 'active' if n == page }}"><a class="page-link" href="{{ url_for('shop.products', page=n, q=search or none, category=category['id'] if category else none, sort=sort) }}">{{ n }}</a></li>
   {% endfor %}
 </ul></nav>
 {% endif %}
