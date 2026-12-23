@@ -39,6 +39,65 @@
     </div>
   </div>
 </div>
+<section id="reviews" class="mt-5">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h2 class="h4 mb-0">Customer reviews</h2>
+    <div class="text-end">
+      <span class="text-warning fs-5" aria-label="{{ rating_summary['average_rating'] or 0 }} out of 5 stars">★</span>
+      <strong>{{ rating_summary['average_rating'] or 'No ratings yet' }}</strong>
+      <span class="text-muted small">({{ rating_summary['review_count'] }} reviews)</span>
+    </div>
+  </div>
+
+  {% if can_review %}
+  <div class="card border-0 bg-light mb-4">
+    <div class="card-body">
+      <h3 class="h6">{{ 'Edit your review' if user_review else 'Write a review' }}</h3>
+      <form method="post" action="{{ url_for('reviews.submit_review', product_id=product['id']) }}">
+        {{ csrf() }}
+        <div class="mb-3">
+          <label class="form-label" for="review-rating">Your rating</label>
+          <select class="form-select" id="review-rating" name="rating" required>
+            <option value="">Choose stars</option>
+            {% for star in range(5, 0, -1) %}
+            <option value="{{ star }}" {% if user_review and user_review['rating'] == star %}selected{% endif %}>{{ star }} / 5 stars</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="review-text">Your review</label>
+          <textarea class="form-control" id="review-text" name="review_text" rows="3"
+                    minlength="10" maxlength="1000" required>{{ user_review['review_text'] if user_review else '' }}</textarea>
+          <div class="form-text">10-1000 characters. Reviews are limited to delivered purchases.</div>
+        </div>
+        <button class="btn btn-brand" type="submit">{{ 'Update review' if user_review else 'Submit review' }}</button>
+      </form>
+    </div>
+  </div>
+  {% elif g.user and g.user['role'] == 'customer' %}
+  <p class="text-muted">A delivered purchase is required before you can review this product.</p>
+  {% elif not g.user %}
+  <p><a href="{{ url_for('auth.login', next=request.path ~ '#reviews') }}">Log in</a> after a delivered purchase to write a review.</p>
+  {% endif %}
+
+  {% if reviews %}
+  <div class="list-group list-group-flush">
+    {% for review in reviews %}
+    <article class="list-group-item px-0 py-3">
+      <div class="d-flex justify-content-between flex-wrap gap-2">
+        <strong>{{ review['reviewer_name'] }}</strong>
+        <span class="text-warning" aria-label="{{ review['rating'] }} out of 5 stars">{{ '★' * review['rating'] }}{{ '☆' * (5 - review['rating']) }}</span>
+      </div>
+      <p class="mb-1 mt-2">{{ review['review_text'] }}</p>
+      <small class="text-muted">Verified purchase · {{ review['created_at'] }}</small>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-muted">No reviews yet. Be the first verified customer to share your experience.</p>
+  {% endif %}
+</section>
+
 {% if related %}
 <h2 class="h4 mt-5 mb-3">Related products</h2>
 <div class="row g-4">{% for p in related %}{{ product_card(p, wishlist_ids) }}{% endfor %}</div>
