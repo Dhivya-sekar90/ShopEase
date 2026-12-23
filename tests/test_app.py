@@ -135,7 +135,7 @@ class ShopEaseTest(unittest.TestCase):
                       response.headers["Content-Disposition"])
         self.assertIn(b"ShopEase - Order Invoice", response.data)
         self.assertIn(b"Asha Kumar", response.data)
-        self.assertIn(b"Yoga Mat", response.data)
+        self.assertIn(b"Wireless Headphones", response.data)
 
         other = self.app.test_client()
         self.register("other@example.com", other)
