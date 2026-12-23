@@ -166,6 +166,13 @@ class OrderStatusTest(ImprovementTest):
                       self.post(url, {"status": "Cancelled", "current_status": "Pending"}, admin).data)
         self.assertEqual(self.row("SELECT status FROM orders")[0], "Confirmed")
 
+class AdminFeedbackTest(ImprovementTest):
+    def test_messages_name_what_changed(self):
+        admin = self.admin()
+        self.assertIn(b"Smart Watch now has 7", self.post("/admin/products/2/stock", {"stock": "7"}, admin).data)
+        self.assertIn(b"Smart Watch is now inactive", self.post("/admin/products/2/toggle", client=admin).data)
+        self.assertIn(b"Smart Watch was deleted", self.post("/admin/products/2/delete", client=admin).data)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -74,7 +74,7 @@
 
 <main class="container py-4 flex-grow-1">
   {% for category, message in get_flashed_messages(with_categories=true) %}
-  <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+  <div class="alert alert-{{ category }} alert-dismissible fade show" role="{{ 'alert' if category in ('danger', 'warning') else 'status' }}">
     {{ message }}
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
   </div>
