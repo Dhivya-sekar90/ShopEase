@@ -183,6 +183,52 @@ class ShopEaseTest(unittest.TestCase):
         self.post(f"/admin/coupons/{coupon['id']}/toggle", client=admin)
         self.assertEqual(self.row("SELECT is_active FROM coupons WHERE id=?", (coupon["id"],))[0], 0)
 
+
+    def test_coupon_checkout_applies_discount_to_order_and_payment(self):
+        admin = self.admin()
+        self.post("/admin/coupons/add",
+                  {"code": "TAKE10", "discount_type": "percentage", "discount_value": "10"}, admin)
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        applied = self.post("/checkout/coupon/apply", {"coupon_code": "take10"})
+        self.assertIn(b"Coupon TAKE10 applied", applied.data)
+        subtotal = self.row("SELECT price FROM products WHERE id=1")["price"]
+        discount = (subtotal * 10 + 50) // 100
+        total = subtotal - discount
+        placed = self.post("/checkout", {**ADDRESS, "expected_total": str(total)})
+        self.assertIn(b"Your order is placed", placed.data)
+        order = self.row("SELECT total, coupon_code, discount FROM orders")
+        self.assertEqual(order["total"], total)
+        self.assertEqual(order["coupon_code"], "TAKE10")
+        self.assertEqual(order["discount"], discount)
+        self.assertEqual(self.row("SELECT amount FROM payments")[0], total)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("coupon_code", session)
+
+    def test_coupon_checkout_rejects_invalid_and_tampered_total(self):
+        admin = self.admin()
+        self.post("/admin/coupons/add",
+                  {"code": "FLAT50", "discount_type": "fixed", "discount_value": "50.00"}, admin)
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        invalid = self.post("/checkout/coupon/apply", {"coupon_code": "NOPE"})
+        self.assertIn(b"invalid or inactive", invalid.data)
+        self.post("/checkout/coupon/apply", {"coupon_code": "FLAT50"})
+        tampered = self.post("/checkout", {**ADDRESS, "expected_total": "1"})
+        self.assertIn(b"changed", tampered.data)
+        self.assertIsNone(self.row("SELECT 1 FROM orders"))
+
+    def test_coupon_discount_is_capped_at_cart_subtotal(self):
+        from routes.orders import coupon_discount
+        with self.app.app_context():
+            self.post("/admin/coupons/add",
+                      {"code": "BIGSAVE", "discount_type": "fixed", "discount_value": "99999.00"},
+                      self.admin())
+            coupon, discount = coupon_discount("BIGSAVE", 1200)
+        self.assertEqual(discount, 1200)
+
     def test_admin_orders_sales_and_delivery(self):
         self.order()
         admin = self.admin()
