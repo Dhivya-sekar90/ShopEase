@@ -88,16 +88,20 @@ def update(product_id):
     product = query("SELECT * FROM products WHERE id = ?", (product_id,), one=True)
     if product is None:
         abort(404)
-    quantity = parse_int(request.form.get("quantity", ""), 1, max_quantity(product))
-    if quantity is None:
-        flash(f"Quantity must be between 1 and {max_quantity(product)}.", "danger")
-    else:
-        execute(
-            "UPDATE cart_items SET quantity = ? WHERE product_id = ? "
-            "AND cart_id = (SELECT id FROM cart WHERE user_id = ?)",
-            (quantity, product_id, g.user["id"]),
-        )
+    allowed = max_quantity(product)
+    quantity = parse_int(request.form.get("quantity", ""), 1, allowed)
+    if not product["is_active"] or allowed == 0:
+        flash(f"{product['name']} is not available. Please remove it from your cart.", "warning")
+    elif quantity is None:
+        flash(f"Quantity must be a whole number from 1 to {allowed}.", "danger")
+    elif execute(
+        "UPDATE cart_items SET quantity = ? WHERE product_id = ? "
+        "AND cart_id = (SELECT id FROM cart WHERE user_id = ?)",
+        (quantity, product_id, g.user["id"]),
+    ).rowcount:
         flash("Cart updated.", "success")
+    else:
+        flash("That item is no longer in your cart.", "warning")
     return redirect(url_for("cart.view_cart"))
 
 
