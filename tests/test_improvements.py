@@ -173,6 +173,21 @@ class AdminFeedbackTest(ImprovementTest):
         self.assertIn(b"Smart Watch is now inactive", self.post("/admin/products/2/toggle", client=admin).data)
         self.assertIn(b"Smart Watch was deleted", self.post("/admin/products/2/delete", client=admin).data)
 
+class MissingRecordTest(ImprovementTest):
+    def test_huge_and_missing_ids_show_a_404_page(self):
+        huge = "9" * 20
+        self.assertEqual(self.client.get(f"/products/{huge}").status_code, 404)
+        self.shopper()
+        self.assertEqual(self.client.get(f"/orders/{huge}").status_code, 404)
+        page = self.post("/products/999/reviews", {"rating": "5", "review_text": "x" * 20})
+        self.assertEqual(page.status_code, 404)
+        self.assertIn(b"Back to home", page.data)
+        admin = self.admin()
+        for path in (f"/admin/orders/{huge}", "/admin/products/999/edit"):
+            response = admin.get(path)
+            self.assertEqual(response.status_code, 404, path)
+            self.assertIn(b"Back to dashboard", response.data)
+
 
 if __name__ == "__main__":
     unittest.main()
