@@ -4,6 +4,7 @@ import io
 import os
 import re
 import sqlite3
+from datetime import date
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash
@@ -196,7 +197,8 @@ def coupons():
 
 
 def coupon_form(coupon_id=None):
-    data = {"code": "", "discount_type": "percentage", "discount_value": ""}
+    data = {"code": "", "discount_type": "percentage", "discount_value": "",
+            "expires_at": "", "usage_limit": ""}
     if coupon_id:
         row = query("SELECT * FROM coupons WHERE id = ?", (coupon_id,), one=True)
         if row is None:
@@ -205,10 +207,12 @@ def coupon_form(coupon_id=None):
         display_value = (str(value) if row["discount_type"] == "percentage"
                          else f"{value // 100}.{value % 100:02d}")
         data = {"code": row["code"], "discount_type": row["discount_type"],
-                "discount_value": display_value}
+                "discount_value": display_value, "expires_at": row["expires_at"] or "",
+                "usage_limit": str(row["usage_limit"] or "")}
 
     if request.method == "POST":
-        data = clean(request.form, "code", "discount_type", "discount_value")
+        data = clean(request.form, "code", "discount_type", "discount_value",
+                     "expires_at", "usage_limit")
         data["code"] = data["code"].upper()
         errors = []
         if not re.fullmatch(r"[A-Z0-9_-]{3,30}", data["code"]):
@@ -225,15 +229,29 @@ def coupon_form(coupon_id=None):
             value = None
             errors.append("Select a valid discount type.")
 
+        expires_at = data["expires_at"] or None
+        if expires_at:
+            try:
+                date.fromisoformat(expires_at)
+            except ValueError:
+                errors.append("Enter a valid coupon expiry date.")
+        usage_limit = None
+        if data["usage_limit"]:
+            usage_limit = parse_int(data["usage_limit"], 1, 1000000)
+            if usage_limit is None:
+                errors.append("Usage limit must be a whole number from 1 to 1000000.")
+
         if not errors:
             try:
                 if coupon_id:
-                    execute("UPDATE coupons SET code = ?, discount_type = ?, discount_value = ? WHERE id = ?",
-                            (data["code"], data["discount_type"], value, coupon_id))
+                    execute("UPDATE coupons SET code = ?, discount_type = ?, discount_value = ?, "
+                            "expires_at = ?, usage_limit = ? WHERE id = ?",
+                            (data["code"], data["discount_type"], value, expires_at, usage_limit, coupon_id))
                     flash("Coupon updated.", "success")
                 else:
-                    execute("INSERT INTO coupons (code, discount_type, discount_value) VALUES (?, ?, ?)",
-                            (data["code"], data["discount_type"], value))
+                    execute("INSERT INTO coupons (code, discount_type, discount_value, expires_at, usage_limit) "
+                            "VALUES (?, ?, ?, ?, ?)",
+                            (data["code"], data["discount_type"], value, expires_at, usage_limit))
                     flash("Coupon created.", "success")
                 return redirect(url_for("admin.coupons"))
             except sqlite3.IntegrityError:
