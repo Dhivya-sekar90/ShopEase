@@ -32,14 +32,14 @@ class ProductComparisonTest(unittest.TestCase):
     def test_add_compare_remove_and_clear_products(self):
         page = self.post("/compare/add/1")
         self.assertIn(b"Product added to comparison", page.data)
-        self.assertIn(b"Yoga Mat", page.data)
+        self.assertIn(b"Wireless Headphones", page.data)
         self.post("/compare/add/2")
         page = self.client.get("/compare")
         self.assertIn(b"Smart Watch", page.data)
         self.assertIn(b"Price", page.data)
 
         page = self.post("/compare/remove/1")
-        self.assertNotIn(b"Yoga Mat", page.data)
+        self.assertNotIn(b"Wireless Headphones", page.data)
         self.assertIn(b"Smart Watch", page.data)
 
         page = self.post("/compare/clear")
@@ -65,8 +65,8 @@ class ProductComparisonTest(unittest.TestCase):
     def test_inactive_product_is_removed_when_comparison_page_loads(self):
         self.post("/compare/add/1")
         with self.app.app_context():
-            from database.db import query
-            query("UPDATE products SET is_active = 0 WHERE id = 1")
+            from database.db import execute
+            execute("UPDATE products SET is_active = 0 WHERE id = 1")
         page = self.client.get("/compare")
         self.assertIn(b"No products selected", page.data)
         with self.client.session_transaction() as session:
