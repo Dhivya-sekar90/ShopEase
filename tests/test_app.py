@@ -115,6 +115,21 @@ class ShopEaseTest(unittest.TestCase):
         self.post("/wishlist/remove/2")
         self.assertIn(b"wishlist is empty", self.client.get("/wishlist/").data)
 
+    def test_wishlist_item_can_move_to_cart_and_respects_stock(self):
+        self.register()
+        self.login()
+        self.post("/wishlist/add/2")
+        moved = self.post("/wishlist/move-to-cart/2")
+        self.assertIn(b"moved to your cart", moved.data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items WHERE product_id=2")[0], 1)
+        self.assertIsNone(self.row("SELECT 1 FROM wishlist WHERE product_id=2"))
+\n        self.post("/wishlist/add/2")
+        self.post("/cart/add/2", {"quantity": "10"})
+        blocked = self.post("/wishlist/move-to-cart/2")
+        self.assertIn(b"at most", blocked.data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items WHERE product_id=2")[0], 10)
+        self.assertIsNotNone(self.row("SELECT 1 FROM wishlist WHERE product_id=2"))
+
     def test_checkout_history_tracking(self):
         page = self.order()
         self.assertIn(b"Your order is placed", page.data)
