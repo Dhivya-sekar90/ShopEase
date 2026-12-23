@@ -1,9 +1,11 @@
 """Administrator login, dashboard, products, stock, customers, orders and sales."""
+import csv
+import io
 import os
 import re
 import sqlite3
 
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash
 
 from database.db import execute, get_db, query
@@ -352,6 +354,40 @@ def sales():
     )
     by_status = query("SELECT status, COUNT(*) AS n FROM orders GROUP BY status")
     return render_template("admin/sales.html", summary=summary, daily=daily, top=top, by_status=by_status)
+
+
+
+@bp.route("/sales/export")
+@admin_required
+def export_sales():
+    rows = query(
+        """SELECT o.id, o.created_at, u.name AS customer_name, u.email,
+                  o.status, o.total, o.discount, o.coupon_code
+           FROM orders o JOIN users u ON u.id = o.user_id
+           WHERE o.status != 'Cancelled'
+           ORDER BY o.id"""
+    )
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Order ID", "Date", "Customer", "Email", "Status",
+                     "Total (paise)", "Discount (paise)", "Coupon"))
+
+    def safe_cell(value):
+        value = "" if value is None else str(value)
+        if value.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return "'" + value
+        return value
+
+    for row in rows:
+        writer.writerow([safe_cell(row[key]) for key in
+                         ("id", "created_at", "customer_name", "email", "status",
+                          "total", "discount", "coupon_code")])
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=shopease-sales.csv"},
+    )
 
 
 # ---------------------------------------------------------------- Product questions
