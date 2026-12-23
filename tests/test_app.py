@@ -475,5 +475,45 @@ class ShopEaseTest(unittest.TestCase):
         self.assertEqual(response.headers["Location"], "/")
 
 
+    def test_admin_can_hide_and_restore_product_reviews(self):
+        self.order(quantity=1, product=1)
+        admin = self.admin()
+        for status in ("Confirmed", "Shipped", "Out for Delivery", "Delivered"):
+            self.post("/admin/orders/1/status", {"status": status}, admin)
+        self.post("/products/1/reviews", {
+            "rating": "5", "review_text": "A review used to verify moderation."
+        })
+        review = self.row("SELECT id, is_visible FROM product_reviews")
+        self.assertEqual(review["is_visible"], 1)
+
+        listing = admin.get("/admin/reviews")
+        self.assertEqual(listing.status_code, 200)
+        self.assertIn(b"A review used to verify moderation.", listing.data)
+        hidden = self.post(f"/admin/reviews/{review['id']}/visibility", client=admin)
+        self.assertIn(b"hidden", hidden.data.lower())
+        self.assertEqual(self.row(
+            "SELECT is_visible FROM product_reviews WHERE id=?", (review["id"],)
+        )[0], 0)
+        hidden_page = self.client.get("/products/1").data
+        self.assertIn(b"No reviews yet. Be the first verified customer", hidden_page)
+
+        restored = self.post(f"/admin/reviews/{review['id']}/visibility", client=admin)
+        self.assertIn(b"visible", restored.data.lower())
+        self.assertEqual(self.row(
+            "SELECT is_visible FROM product_reviews WHERE id=?", (review["id"],)
+        )[0], 1)
+        self.assertIn(b"A review used to verify moderation.", self.client.get("/products/1").data)
+
+    def test_review_moderation_requires_admin_and_existing_review(self):
+        self.register()
+        self.login()
+        self.assertEqual(self.client.get("/admin/reviews").status_code, 403)
+        self.assertEqual(self.post("/admin/reviews/999/visibility").status_code, 403)
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/admin/reviews").status_code, 302)
+        admin = self.admin()
+        self.assertEqual(self.post("/admin/reviews/999/visibility", client=admin).status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
