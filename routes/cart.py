@@ -81,8 +81,10 @@ def limit_message(product):
 def view_cart():
     items = get_cart_items(g.user["id"])
     problems = {i["product_id"]: item_problem(i) for i in items if item_problem(i)}
-    return render_template("shop/cart.html", items=items, problems=problems,
-                           total=sum(i["subtotal"] for i in items), max_quantity=max_quantity)
+    unavailable = [i for i in items if not i["is_active"] or i["stock"] == 0]
+    total = sum(i["subtotal"] for i in items if i["is_active"] and i["stock"] > 0)
+    return render_template("shop/cart.html", items=items, problems=problems, total=total,
+                           unavailable_count=len(unavailable), max_quantity=max_quantity)
 
 
 @bp.post("/add/<int:product_id>")
@@ -127,6 +129,18 @@ def update(product_id):
         flash("Cart updated.", "success")
     else:
         flash("That item is no longer in your cart.", "warning")
+    return redirect(url_for("cart.view_cart"))
+
+
+@bp.post("/remove-unavailable")
+@customer_required
+def remove_unavailable():
+    removed = execute(
+        "DELETE FROM cart_items WHERE cart_id = (SELECT id FROM cart WHERE user_id = ?) "
+        "AND product_id IN (SELECT id FROM products WHERE is_active = 0 OR stock = 0)",
+        (g.user["id"],),
+    ).rowcount
+    flash(f"Removed {removed} unavailable item(s) from your cart.", "info")
     return redirect(url_for("cart.view_cart"))
 
 

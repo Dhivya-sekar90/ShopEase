@@ -47,6 +47,18 @@ class CartStockTest(ImprovementTest):
         self.assertEqual(self.row("SELECT quantity FROM cart_items")[0], 2)
         self.assertIsNotNone(self.row("SELECT 1 FROM wishlist"))
 
+class UnavailableCartTest(ImprovementTest):
+    def test_unavailable_lines_are_excluded_and_removable(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/cart/add/4", {"quantity": "1"})
+        self.sql("UPDATE products SET is_active = 0 WHERE id = 1")
+        page = self.client.get("/cart/").data.decode()
+        self.assertIn("not counted in the total", page)
+        self.assertIn("<span>Total</span><strong>\u20b9499.00</strong>", page)
+        self.post("/cart/remove-unavailable")
+        self.assertEqual(self.row("SELECT COUNT(*) FROM cart_items")[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

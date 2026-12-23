@@ -6,6 +6,14 @@
 {% if not items %}
 <div class="empty">Your cart is empty. <a href="{{ url_for('shop.products') }}">Start shopping</a></div>
 {% else %}
+{% if unavailable_count %}
+<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <span>{{ unavailable_count }} item(s) can no longer be bought and are not counted in the total.</span>
+  <form method="post" action="{{ url_for('cart.remove_unavailable') }}">
+    {{ csrf() }}<button class="btn btn-sm btn-outline-dark">Remove unavailable items</button>
+  </form>
+</div>
+{% endif %}
 <div class="row g-4">
   <div class="col-lg-8">
     {% for i in items %}
