@@ -347,3 +347,35 @@ def sales():
     )
     by_status = query("SELECT status, COUNT(*) AS n FROM orders GROUP BY status")
     return render_template("admin/sales.html", summary=summary, daily=daily, top=top, by_status=by_status)
+
+
+# ---------------------------------------------------------------- Product questions
+
+@bp.route("/questions")
+@admin_required
+def questions():
+    rows = query(
+        """SELECT q.*, p.name AS product_name, u.name AS customer_name
+           FROM product_questions q
+           JOIN products p ON p.id = q.product_id
+           JOIN users u ON u.id = q.user_id
+           ORDER BY CASE WHEN q.answer = '' THEN 0 ELSE 1 END, q.created_at DESC"""
+    )
+    return render_template("admin/questions.html", questions=rows)
+
+
+@bp.post("/questions/<int:question_id>/answer")
+@admin_required
+def answer_question(question_id):
+    answer = request.form.get("answer", "").strip()
+    if not 2 <= len(answer) <= 1000:
+        flash("Answer must be 2-1000 characters.", "danger")
+    elif execute(
+        """UPDATE product_questions SET answer = ?,
+           answered_at = datetime('now', 'localtime') WHERE id = ?""",
+        (answer, question_id),
+    ).rowcount:
+        flash("Answer saved.", "success")
+    else:
+        abort(404)
+    return redirect(url_for("admin.questions"))
