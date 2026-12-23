@@ -14,7 +14,7 @@
 <form method="post" action="{{ url_for('orders.apply_coupon') }}" class="card card-body mb-3">
   {{ csrf() }}
   <label class="form-label" for="coupon_code">Have a discount coupon?</label>
-  <div class="input-group">
+  <div class="input-group coupon-group">
     <input class="form-control" id="coupon_code" name="coupon_code" maxlength="30" placeholder="Enter coupon code" required>
     <button class="btn btn-outline-brand" type="submit">Apply coupon</button>
   </div>

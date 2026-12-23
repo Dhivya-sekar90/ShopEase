@@ -1,5 +1,5 @@
 """Verified-purchase product reviews and ratings."""
-from flask import Blueprint, flash, g, redirect, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
 from database.db import execute, query
 from utils.security import customer_required
@@ -16,7 +16,7 @@ def submit_review(product_id):
         (product_id,), one=True,
     )
     if product is None:
-        return ("Product not found.", 404)
+        abort(404)
 
     purchase = query(
         """SELECT o.id FROM orders o

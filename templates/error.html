@@ -5,6 +5,11 @@
   <p class="display-3 fw-bold text-brand">{{ error.code }}</p>
   <h1 class="h4">{{ error.name }}</h1>
   <p class="text-muted">{{ error.description }}</p>
+  {% if g.user and g.user['role'] == 'admin' %}
+  <a class="btn btn-brand" href="{{ url_for('admin.dashboard') }}">Back to dashboard</a>
+  {% else %}
   <a class="btn btn-brand" href="{{ url_for('shop.home') }}">Back to home</a>
+  <a class="btn btn-outline-brand" href="{{ url_for('shop.products') }}">Browse products</a>
+  {% endif %}
 </div>
 {% endblock %}

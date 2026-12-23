@@ -173,6 +173,35 @@ class AdminFeedbackTest(ImprovementTest):
         self.assertIn(b"Smart Watch is now inactive", self.post("/admin/products/2/toggle", client=admin).data)
         self.assertIn(b"Smart Watch was deleted", self.post("/admin/products/2/delete", client=admin).data)
 
+class MissingRecordTest(ImprovementTest):
+    def test_huge_and_missing_ids_show_a_404_page(self):
+        huge = "9" * 20
+        self.assertEqual(self.client.get(f"/products/{huge}").status_code, 404)
+        self.shopper()
+        self.assertEqual(self.client.get(f"/orders/{huge}").status_code, 404)
+        page = self.post("/products/999/reviews", {"rating": "5", "review_text": "x" * 20})
+        self.assertEqual(page.status_code, 404)
+        self.assertIn(b"Back to home", page.data)
+        admin = self.admin()
+        for path in (f"/admin/orders/{huge}", "/admin/products/999/edit"):
+            response = admin.get(path)
+            self.assertEqual(response.status_code, 404, path)
+            self.assertIn(b"Back to dashboard", response.data)
+
+class ResponsiveMarkupTest(ImprovementTest):
+    def test_admin_product_cells_are_labelled_for_small_screens(self):
+        page = self.admin().get("/admin/products").data
+        self.assertIn(b"stack-table", page)
+        self.assertIn(b'data-label="Actions"', page)
+
+class AccessibilityTest(ImprovementTest):
+    def test_skip_link_current_page_and_sort_button(self):
+        page = self.client.get("/products").data
+        self.assertIn(b'href="#main-content"', page)
+        self.assertNotIn(b"this.form.submit()", page)
+        self.assertIn(b'type="submit">Sort</button>', page)
+        self.assertIn(b'aria-current="page"', self.admin().get("/admin/orders").data)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 import os
 
 from flask import Flask, g, render_template
+from werkzeug.routing import IntegerConverter
 
 from config import Config
 from database.db import init_app as init_db_app
@@ -12,8 +13,17 @@ from utils.helpers import register_template_helpers
 from utils.security import register_security
 
 
+class DatabaseIdConverter(IntegerConverter):
+    """IDs larger than SQLite can store give a 404 instead of crashing with a 500."""
+
+    def __init__(self, url_map, *args, **kwargs):
+        kwargs.setdefault("max", 2**63 - 1)
+        super().__init__(url_map, *args, **kwargs)
+
+
 def create_app(overrides=None):
     app = Flask(__name__)
+    app.url_map.converters["int"] = DatabaseIdConverter  # before routes are registered
     app.config.from_object(Config)
     if overrides:
         app.config.update(overrides)
