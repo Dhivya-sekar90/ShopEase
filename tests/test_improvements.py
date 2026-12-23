@@ -143,6 +143,15 @@ class InvalidValueTest(ImprovementTest):
         self.post("/admin/products/1/stock", {"stock": "-3"}, admin)
         self.assertEqual(tuple(self.row("SELECT price, stock FROM products WHERE id = 1")), before)
 
+class InventoryViewTest(ImprovementTest):
+    def test_filters_and_search(self):
+        admin = self.admin()
+        out = admin.get("/admin/products?view=out").data
+        self.assertIn(b"Training Football", out)
+        self.assertNotIn(b"Smart Watch", out)
+        self.assertIn(b"Smart Watch", admin.get("/admin/products?q=smart").data)
+        self.assertIn(b"No products match", admin.get("/admin/products?q=zzz").data)
+
 
 if __name__ == "__main__":
     unittest.main()

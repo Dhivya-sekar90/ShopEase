@@ -6,6 +6,16 @@
   <h1 class="h3 mb-0">Products</h1>
   <a class="btn btn-brand" href="{{ url_for('admin.add_product') }}">+ Add product</a>
 </div>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% for key, label in [('all','All'), ('active','Active'), ('inactive','Inactive'), ('low','Low stock'), ('out','Out of stock')] %}
+  <a class="btn btn-sm {{ 'btn-brand' if view == key else 'btn-outline-brand' }}" {% if view == key %}aria-current="page"{% endif %} href="{{ url_for('admin.products', view=key, q=search or none) }}">{{ label }} ({{ counts[key] }})</a>
+  {% endfor %}
+</div>
+<form method="get" class="d-flex gap-2 mb-3" role="search">
+  <input type="hidden" name="view" value="{{ view }}">
+  <input class="form-control" type="search" name="q" value="{{ search }}" maxlength="80" placeholder="Find a product by name" aria-label="Find a product by name">
+  <button class="btn btn-outline-brand">Find</button>
+</form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
   <thead><tr><th>ID</th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead>
   <tbody>
@@ -21,6 +31,9 @@
           <input class="form-control form-control-sm qty {{ 'is-invalid' if p['stock'] <= low_stock }}" type="number" name="stock" min="0" max="100000" value="{{ p['stock'] }}" aria-label="Stock for {{ p['name'] }}" required>
           <button class="btn btn-sm btn-outline-brand">Save</button>
         </form>
+        {% if p['stock'] == 0 %}<span class="badge text-bg-danger mt-1">Out of stock</span>
+        {% elif p['stock'] <= low_stock %}<span class="badge text-bg-warning mt-1">Low stock</span>
+        {% else %}<span class="badge text-bg-success mt-1">In stock</span>{% endif %}
       </td>
       <td><span class="badge text-bg-{{ 'success' if p['is_active'] else 'secondary' }}">{{ 'Active' if p['is_active'] else 'Inactive' }}</span></td>
       <td><div class="d-flex gap-1">
@@ -29,6 +42,8 @@
         <form method="post" action="{{ url_for('admin.delete_product', product_id=p['id']) }}" data-confirm="Delete this product?">{{ csrf() }}<button class="btn btn-sm btn-outline-danger">Delete</button></form>
       </div></td>
     </tr>
+    {% else %}
+    <tr><td colspan="7" class="text-muted">No products match this view.</td></tr>
     {% endfor %}
   </tbody>
 </table></div></div>

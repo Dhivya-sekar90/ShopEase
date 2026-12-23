@@ -73,7 +73,21 @@ def products():
         "SELECT p.*, c.name AS category_name FROM products p "
         "JOIN categories c ON c.id = p.category_id ORDER BY p.id DESC"
     )
-    return render_template("admin/products.html", products=rows, low_stock=LOW_STOCK)
+    filters = {
+        "all": lambda p: True,
+        "active": lambda p: p["is_active"],
+        "inactive": lambda p: not p["is_active"],
+        "low": lambda p: p["is_active"] and 0 < p["stock"] <= LOW_STOCK,
+        "out": lambda p: p["is_active"] and p["stock"] == 0,
+    }
+    counts = {key: sum(1 for p in rows if keep(p)) for key, keep in filters.items()}
+    view = request.args.get("view", "all")
+    if view not in filters:
+        view = "all"
+    search = request.args.get("q", "").strip()[:80]
+    shown = [p for p in rows if filters[view](p) and search.casefold() in p["name"].casefold()]
+    return render_template("admin/products.html", products=shown, low_stock=LOW_STOCK,
+                           counts=counts, view=view, search=search)
 
 
 def image_choices():
