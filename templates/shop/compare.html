@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Compare products{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+  <div>
+    <h1 class="h3 mb-1">Compare products</h1>
+    <p class="text-muted mb-0">Compare price, category, availability and product details side by side.</p>
+  </div>
+  {% if products %}
+  <form method="post" action="{{ url_for('compare.clear') }}">
+    {{ csrf() }}<button class="btn btn-outline-secondary btn-sm" type="submit">Clear all</button>
+  </form>
+  {% endif %}
+</div>
+{% if products %}
+<div class="table-responsive">
+  <table class="table table-bordered align-middle">
+    <thead><tr><th scope="col">Details</th>
+      {% for product in products %}
+      <th scope="col" style="min-width: 190px">
+        <img class="img-fluid rounded mb-2" style="max-height: 130px; object-fit: contain"
+             src="{{ url_for('static', filename='images/' ~ product['image']) }}" alt="{{ product['name'] }}">
+        <div><a href="{{ url_for('shop.product_detail', product_id=product['id']) }}">{{ product['name'] }}</a></div>
+        <form method="post" action="{{ url_for('compare.remove', product_id=product['id']) }}" class="mt-2">
+          {{ csrf() }}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
+        </form>
+      </th>
+      {% endfor %}
+    </tr></thead>
+    <tbody>
+      <tr><th scope="row">Price</th>{% for product in products %}<td class="fw-semibold">{{ product['price']|money }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Category</th>{% for product in products %}<td>{{ product['category_name'] }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Availability</th>{% for product in products %}<td>{% if product['stock'] > 0 %}<span class="text-success">In stock ({{ product['stock'] }})</span>{% else %}<span class="text-danger">Out of stock</span>{% endif %}</td>{% endfor %}</tr>
+      <tr><th scope="row">Description</th>{% for product in products %}<td>{{ product['description'] }}</td>{% endfor %}</tr>
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty">
+  <h2 class="h5">No products selected</h2>
+  <p class="text-muted">Open a product page and choose “Add to compare” to start comparing.</p>
+  <a class="btn btn-brand" href="{{ url_for('shop.products') }}">Browse products</a>
+</div>
+{% endif %}
+{% endblock %}

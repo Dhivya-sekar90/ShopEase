@@ -31,6 +31,9 @@
         <button class="btn btn-brand">Add to cart</button>
       </form>
       {% endif %}
+      <form method="post" action="{{ url_for('compare.add', product_id=product['id']) }}">
+        {{ csrf() }}<button class="btn btn-outline-brand" type="submit">Add to compare</button>
+      </form>
       {% set wished = product['id'] in wishlist_ids %}
       <form method="post" action="{{ url_for('wishlist.remove' if wished else 'wishlist.add', product_id=product['id']) }}">
         {{ csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
