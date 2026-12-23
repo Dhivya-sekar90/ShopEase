@@ -1,4 +1,6 @@
 """Checkout, order placement, confirmation, history and tracking."""
+import secrets
+
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for
 
 from database.db import get_db, query
@@ -35,11 +37,23 @@ def coupon_discount(code, subtotal):
     return coupon, min(subtotal, discount)
 
 
-def place_order(user_id, address, expected_total, coupon_code=None):
+def order_for_token(user_id, token):
+    """Return the id of the order already created from this checkout page, if any."""
+    if not token:
+        return None
+    row = query("SELECT id FROM orders WHERE user_id = ? AND checkout_token = ?",
+                (user_id, token), one=True)
+    return row["id"] if row else None
+
+
+def place_order(user_id, address, expected_total, coupon_code=None, token=None):
     """Create address, order, items and payment, and reduce stock, in one transaction."""
     db = get_db()
     with db:
         db.execute("BEGIN IMMEDIATE")  # lock so two customers cannot buy the same last item
+        existing = order_for_token(user_id, token)
+        if existing:
+            return existing
         items = get_cart_items(user_id)
         if not items:
             raise CheckoutError("Your cart is empty.")
@@ -59,8 +73,9 @@ def place_order(user_id, address, expected_total, coupon_code=None):
             [user_id] + [address[f] for f in ADDRESS_FIELDS],
         ).lastrowid
         order_id = db.execute(
-            "INSERT INTO orders (user_id, address_id, total, coupon_code, discount) VALUES (?, ?, ?, ?, ?)",
-            (user_id, address_id, total, coupon["code"] if coupon else None, discount),
+            "INSERT INTO orders (user_id, address_id, total, coupon_code, discount, checkout_token) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, address_id, total, coupon["code"] if coupon else None, discount, token),
         ).lastrowid
         if coupon:
             updated = db.execute(
@@ -88,6 +103,14 @@ def place_order(user_id, address, expected_total, coupon_code=None):
 @bp.route("/checkout", methods=["GET", "POST"])
 @customer_required
 def checkout():
+    # A repeated submit arrives after the cart is already empty, so check this first.
+    token = request.form.get("checkout_token", "")[:64] or None
+    if request.method == "POST":
+        existing = order_for_token(g.user["id"], token)
+        if existing:
+            flash("This order was already placed.", "info")
+            return redirect(url_for("orders.confirmation", order_id=existing))
+
     items = get_cart_items(g.user["id"])
     if not items:
         flash("Your cart is empty.", "warning")
@@ -113,7 +136,8 @@ def checkout():
         if not errors:
             try:
                 order_id = place_order(
-                    g.user["id"], data, request.form.get("expected_total"), session.get("coupon_code")
+                    g.user["id"], data, request.form.get("expected_total"), session.get("coupon_code"),
+                    token
                 )
                 session.pop("coupon_code", None)
                 return redirect(url_for("orders.confirmation", order_id=order_id))
@@ -129,7 +153,7 @@ def checkout():
 
     return render_template("shop/checkout.html", items=items, data=data, total=subtotal,
                            coupon=coupon, discount=discount, payable_total=subtotal - discount,
-                           errors=errors)
+                           errors=errors, checkout_token=token or secrets.token_urlsafe(16))
 
 
 @bp.post("/checkout/coupon/apply")

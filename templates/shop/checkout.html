@@ -23,6 +23,7 @@
 <form method="post" class="row g-4" data-once>
   {{ csrf() }}
   <input type="hidden" name="expected_total" value="{{ payable_total }}">
+  <input type="hidden" name="checkout_token" value="{{ checkout_token }}">
   <div class="col-lg-8">
     <div class="card"><div class="card-body">
       <h2 class="h5">Delivery address</h2>

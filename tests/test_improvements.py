@@ -93,6 +93,18 @@ class CheckoutValidationTest(ImprovementTest):
         self.assertIn('id="city-error"', page)
         self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 0)
 
+class DuplicateOrderTest(ImprovementTest):
+    def test_resubmitting_the_same_checkout_page_creates_one_order(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        page = self.client.get("/checkout").data.decode()
+        token = re.search(r'name="checkout_token" value="([^"]+)"', page).group(1)
+        data = {**ADDRESS, "expected_total": "249900", "checkout_token": token}
+        self.post("/checkout", data)
+        self.assertIn(b"already placed", self.post("/checkout", data).data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 1)
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id = 1")[0], 24)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -70,6 +70,12 @@ def init_db():
     if "discount" not in order_columns:
         db.execute("ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0")
 
+    # One checkout page can create only one order.
+    if "checkout_token" not in order_columns:
+        db.execute("ALTER TABLE orders ADD COLUMN checkout_token TEXT")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_checkout_token "
+               "ON orders(user_id, checkout_token)")
+
     with db:
         if not db.execute("SELECT 1 FROM users WHERE role = 'admin'").fetchone():
             db.execute(
