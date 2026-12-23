@@ -3,6 +3,7 @@
 {% block title %}Sales{% endblock %}
 {% block content %}
 <h1 class="h3 mb-3">Sales information</h1>
+<div class="mb-3"><a class="btn btn-outline-brand btn-sm" href="{{ url_for('admin.export_sales') }}">Export sales CSV</a></div>
 <div class="row g-3 mb-4">
   {% for label, value in [('Delivered sales', summary['delivered']|money), ('Awaiting delivery', summary['open_value']|money), ('Orders (not cancelled)', summary['valid_orders']), ('Average order value', summary['average']|round|int|money)] %}
   <div class="col-sm-6 col-lg-3"><div class="stat-card"><span>{{ label }}</span><strong>{{ value }}</strong></div></div>
