@@ -24,6 +24,16 @@
       <input class="form-control" id="discount_value" name="discount_value" value="{{ data.discount_value }}" inputmode="decimal" required>
       <div class="form-text">Percentage: whole number from 1 to 100. Fixed amount: ₹1 to ₹10,00,000, up to 2 decimal places.</div>
     </div>
+    <div class="mb-3">
+      <label class="form-label" for="expires_at">Expiry date (optional)</label>
+      <input class="form-control" type="date" id="expires_at" name="expires_at" value="{{ data.expires_at }}">
+      <div class="form-text">The coupon remains valid through the selected date. Leave blank for no expiry.</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="usage_limit">Maximum uses (optional)</label>
+      <input class="form-control" type="number" id="usage_limit" name="usage_limit" min="1" max="1000000" step="1" value="{{ data.usage_limit }}">
+      <div class="form-text">Leave blank for unlimited uses. Each successful order counts as one use.</div>
+    </div>
     <button class="btn btn-brand" type="submit">{{ 'Save changes' if coupon_id else 'Create coupon' }}</button>
     <a class="btn btn-outline-secondary" href="{{ url_for('admin.coupons') }}">Cancel</a>
   </form>
