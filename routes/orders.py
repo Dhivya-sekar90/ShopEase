@@ -2,7 +2,7 @@
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for
 
 from database.db import get_db, query
-from routes.cart import get_cart_items, item_problem
+from routes.cart import cart_total, get_cart_items, item_problem
 from utils.security import customer_required
 from utils.validators import clean, validate_address
 
@@ -47,7 +47,7 @@ def place_order(user_id, address, expected_total, coupon_code=None):
             problem = item_problem(item)
             if problem:
                 raise CheckoutError(f"{item['name']}: {problem}")
-        subtotal = sum(item["subtotal"] for item in items)
+        subtotal = cart_total(items)
         coupon, discount = coupon_discount(coupon_code, subtotal) if coupon_code else (None, 0)
         total = subtotal - discount
         if str(total) != str(expected_total):
@@ -96,7 +96,7 @@ def checkout():
         flash("Please fix the highlighted items before checkout.", "warning")
         return redirect(url_for("cart.view_cart"))
 
-    subtotal = sum(i["subtotal"] for i in items)
+    subtotal = cart_total(items)
     coupon_code = session.get("coupon_code")
     try:
         coupon, discount = coupon_discount(coupon_code, subtotal) if coupon_code else (None, 0)
@@ -139,7 +139,7 @@ def apply_coupon():
         return redirect(url_for("cart.view_cart"))
     code = request.form.get("coupon_code", "").strip().upper()
     try:
-        coupon, _ = coupon_discount(code, sum(i["subtotal"] for i in items))
+        coupon, _ = coupon_discount(code, cart_total(items))
         session["coupon_code"] = coupon["code"]
         flash(f"Coupon {coupon['code']} applied.", "success")
     except CheckoutError as error:

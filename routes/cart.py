@@ -25,6 +25,11 @@ def get_cart_items(user_id):
     )
 
 
+def cart_total(items):
+    """The only place a cart total is worked out: database prices, never form values."""
+    return sum(i["subtotal"] for i in items if i["is_active"] and i["stock"] > 0)
+
+
 def item_problem(item):
     """Explain why a cart line cannot be ordered, or return None."""
     if not item["is_active"]:
@@ -82,7 +87,7 @@ def view_cart():
     items = get_cart_items(g.user["id"])
     problems = {i["product_id"]: item_problem(i) for i in items if item_problem(i)}
     unavailable = [i for i in items if not i["is_active"] or i["stock"] == 0]
-    total = sum(i["subtotal"] for i in items if i["is_active"] and i["stock"] > 0)
+    total = cart_total(items)
     return render_template("shop/cart.html", items=items, problems=problems, total=total,
                            unavailable_count=len(unavailable), max_quantity=max_quantity)
 

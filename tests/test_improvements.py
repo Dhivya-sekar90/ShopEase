@@ -59,6 +59,16 @@ class UnavailableCartTest(ImprovementTest):
         self.post("/cart/remove-unavailable")
         self.assertEqual(self.row("SELECT COUNT(*) FROM cart_items")[0], 1)
 
+class ServerTotalTest(ImprovementTest):
+    def test_forged_price_fields_cannot_change_the_order_total(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "2", "price": "1", "total": "1"})
+        forged = {**ADDRESS, "expected_total": "1", "total": "1", "price": "1"}
+        self.assertIn(b"Prices or quantities changed", self.post("/checkout", forged).data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 0)
+        self.post("/checkout", {**ADDRESS, "expected_total": "499800", "total": "1"})
+        self.assertEqual(self.row("SELECT total FROM orders")[0], 499800)
+
 
 if __name__ == "__main__":
     unittest.main()
