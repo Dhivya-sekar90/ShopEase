@@ -194,6 +194,14 @@ class ResponsiveMarkupTest(ImprovementTest):
         self.assertIn(b"stack-table", page)
         self.assertIn(b'data-label="Actions"', page)
 
+class AccessibilityTest(ImprovementTest):
+    def test_skip_link_current_page_and_sort_button(self):
+        page = self.client.get("/products").data
+        self.assertIn(b'href="#main-content"', page)
+        self.assertNotIn(b"this.form.submit()", page)
+        self.assertIn(b'type="submit">Sort</button>', page)
+        self.assertIn(b'aria-current="page"', self.admin().get("/admin/orders").data)
+
 
 if __name__ == "__main__":
     unittest.main()
