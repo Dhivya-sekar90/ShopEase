@@ -3,9 +3,26 @@
 {% block title %}Checkout{% endblock %}
 {% block content %}
 <h1 class="h3 mb-3">Checkout</h1>
+{% if coupon %}
+<div class="alert alert-success d-flex justify-content-between align-items-center">
+  <span>Coupon <strong>{{ coupon['code'] }}</strong> applied — save {{ discount|money }}.</span>
+  <form method="post" action="{{ url_for('orders.remove_coupon') }}">
+    {{ csrf() }}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
+  </form>
+</div>
+{% else %}
+<form method="post" action="{{ url_for('orders.apply_coupon') }}" class="card card-body mb-3">
+  {{ csrf() }}
+  <label class="form-label" for="coupon_code">Have a discount coupon?</label>
+  <div class="input-group">
+    <input class="form-control" id="coupon_code" name="coupon_code" maxlength="30" placeholder="Enter coupon code" required>
+    <button class="btn btn-outline-brand" type="submit">Apply coupon</button>
+  </div>
+</form>
+{% endif %}
 <form method="post" class="row g-4" data-once>
   {{ csrf() }}
-  <input type="hidden" name="expected_total" value="{{ total }}">
+  <input type="hidden" name="expected_total" value="{{ payable_total }}">
   <div class="col-lg-8">
     <div class="card"><div class="card-body">
       <h2 class="h5">Delivery address</h2>
@@ -41,7 +58,11 @@
       </div>
       {% endfor %}
       <hr>
-      <div class="d-flex justify-content-between mb-3"><strong>Total</strong><strong>{{ total|money }}</strong></div>
+      <div class="d-flex justify-content-between small mb-2"><span>Subtotal</span><span>{{ total|money }}</span></div>
+      {% if discount %}
+      <div class="d-flex justify-content-between small text-success mb-2"><span>Coupon discount</span><span>-{{ discount|money }}</span></div>
+      {% endif %}
+      <div class="d-flex justify-content-between mb-3"><strong>Total</strong><strong>{{ payable_total|money }}</strong></div>
       <h2 class="h6">Payment method</h2>
       <div class="form-check mb-3">
         <input class="form-check-input" type="radio" name="payment_method" id="cod" value="cod" checked>
