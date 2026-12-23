@@ -77,7 +77,8 @@ def products():
 def recently_viewed():
     products = recently_viewed_products()
     valid_ids = [product["id"] for product in products]
-    session["recently_viewed_product_ids"] = valid_ids
+    if "recently_viewed_product_ids" in session:
+        session["recently_viewed_product_ids"] = valid_ids
     return render_template("shop/recently_viewed.html", products=products)
 
 
