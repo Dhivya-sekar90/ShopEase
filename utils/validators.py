@@ -72,8 +72,12 @@ def parse_int(value, low, high):
 
 def parse_price(value):
     """Convert a rupee string such as '499.50' to paise, or None if invalid."""
+    value = value.strip()
+    # Plain digits only: Decimal would also accept "1e3", "1_000" and "+5".
+    if not re.fullmatch(r"[0-9]{1,7}(\.[0-9]{1,2})?", value):
+        return None
     try:
-        amount = Decimal(value.strip())
+        amount = Decimal(value)
     except InvalidOperation:
         return None
     if not amount.is_finite() or not Decimal("1") <= amount <= Decimal("1000000"):

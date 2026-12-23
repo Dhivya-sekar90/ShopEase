@@ -132,6 +132,17 @@ class ProductFormTest(ImprovementTest):
                       self.post("/admin/products/add", {**PRODUCT, "name": "smart watch"}, admin).data)
         self.assertIn(b"Product added", self.post("/admin/products/add", PRODUCT, admin).data)
 
+class InvalidValueTest(ImprovementTest):
+    def test_backend_rejects_negative_and_disguised_numbers(self):
+        admin = self.admin()
+        before = tuple(self.row("SELECT price, stock FROM products WHERE id = 1"))
+        for field, bad in (("price", "-5"), ("price", "1e3"), ("price", "1_000"), ("price", "NaN"),
+                           ("stock", "-1"), ("discount_percent", "-10"), ("discount_percent", "101")):
+            form = {**PRODUCT, "name": "Wireless Headphones", field: bad}
+            self.assertNotIn(b"Product updated", self.post("/admin/products/1/edit", form, admin).data, bad)
+        self.post("/admin/products/1/stock", {"stock": "-3"}, admin)
+        self.assertEqual(tuple(self.row("SELECT price, stock FROM products WHERE id = 1")), before)
+
 
 if __name__ == "__main__":
     unittest.main()
