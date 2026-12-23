@@ -118,6 +118,20 @@ class OrderOwnershipTest(ImprovementTest):
             self.assertEqual(self.client.get(path).status_code, 200, path)
         self.assertIn(b"You have no orders yet", other.get("/orders").data)
 
+PRODUCT = {"name": "Steel Bottle", "description": "Keeps water cold for hours.", "price": "450",
+           "stock": "5", "category_id": "1", "image": "mug.svg", "discount_percent": "0"}
+
+
+class ProductFormTest(ImprovementTest):
+    def test_field_errors_and_duplicate_names(self):
+        admin = self.admin()
+        page = self.post("/admin/products/add", {**PRODUCT, "name": "12345", "description": "x"}, admin).data
+        self.assertIn(b"Name must contain letters.", page)
+        self.assertIn(b'id="name-error"', page)
+        self.assertIn(b"already has this name",
+                      self.post("/admin/products/add", {**PRODUCT, "name": "smart watch"}, admin).data)
+        self.assertIn(b"Product added", self.post("/admin/products/add", PRODUCT, admin).data)
+
 
 if __name__ == "__main__":
     unittest.main()

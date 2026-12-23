@@ -92,6 +92,7 @@ def product_form(product_id=None):
         data = dict(row, price=f"{row['price'] / 100:.2f}")
     categories = query("SELECT * FROM categories ORDER BY name")
     images = image_choices()
+    errors = {}
 
     if request.method == "POST":
         data = clean(request.form, "name", "description", "price", "stock", "category_id", "image", "discount_percent")
@@ -101,21 +102,25 @@ def product_form(product_id=None):
         discount_percent = parse_int(data["discount_percent"] or "0", 0, 100)
         category_id = parse_int(data["category_id"], 1, 10**9)
 
-        errors = []
         if not 2 <= len(data["name"]) <= 100:
-            errors.append("Name must be 2-100 characters.")
+            errors["name"] = "Name must be 2-100 characters."
+        elif not any(c.isalpha() for c in data["name"]):
+            errors["name"] = "Name must contain letters."
+        elif query("SELECT 1 FROM products WHERE name = ? COLLATE NOCASE AND id != ?",
+                   (data["name"], product_id or 0), one=True):
+            errors["name"] = "Another product already has this name."
         if not 10 <= len(data["description"]) <= 1000:
-            errors.append("Description must be 10-1000 characters.")
+            errors["description"] = "Description must be 10-1000 characters."
         if price is None:
-            errors.append("Price must be between 1 and 10,00,000 with at most 2 decimals.")
+            errors["price"] = "Price must be between 1 and 10,00,000 with at most 2 decimals."
         if stock is None:
-            errors.append("Stock must be a whole number from 0 to 100000.")
+            errors["stock"] = "Stock must be a whole number from 0 to 100000."
         if discount_percent is None:
-            errors.append("Discount must be a whole number from 0 to 100.")
+            errors["discount_percent"] = "Discount must be a whole number from 0 to 100."
         if category_id not in {c["id"] for c in categories}:
-            errors.append("Select a valid category.")
+            errors["category_id"] = "Select a valid category."
         if data["image"] not in images:
-            errors.append("Select a valid image.")
+            errors["image"] = "Select a valid image."
 
         if not errors:
             values = (category_id, data["name"], data["description"], price, stock,
@@ -131,11 +136,11 @@ def product_form(product_id=None):
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values)
                 flash("Product added.", "success")
             return redirect(url_for("admin.products"))
-        for message in errors:
+        for message in errors.values():
             flash(message, "danger")
 
     return render_template("admin/product_form.html", data=data, categories=categories,
-                           images=images, product_id=product_id)
+                           images=images, product_id=product_id, errors=errors)
 
 
 @bp.route("/products/add", methods=["GET", "POST"])
