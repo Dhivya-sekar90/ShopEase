@@ -53,14 +53,18 @@ Remove-Item .\database\shopease.db
 
 ## Features
 
-**Customer:** register, login, logout, profile and password change, homepage, product list, categories, search, product details, cart, wishlist, checkout with delivery address, Cash on Delivery, order confirmation, history and tracking.
+**Customer:** register, login, logout, profile and password change, homepage, product list, categories, search, product details, cart, wishlist (including move-to-cart), product comparison, recently viewed products, checkout with delivery address and coupon discounts, Cash on Delivery, order confirmation, history, tracking and downloadable order invoices. Customers can submit product questions and, after a verified delivered purchase, create or edit product reviews and ratings. Order status changes and question answers appear in customer notifications.
 
-**Admin:** separate login, dashboard (products, customers, orders, sales), add / edit / deactivate / delete products, stock management, all orders, status updates, sales information.
+**Admin:** separate login, dashboard (products, customers, orders, sales), add / edit / deactivate / delete products, stock management, coupon creation and management, all orders, status updates, product question answers, sales information and downloadable sales CSV exports.
 
 ## Behaviour notes
 
 - Order status moves `Pending → Confirmed → Shipped → Out for Delivery → Delivered`. An order can be cancelled before delivery, which returns its stock. Payment becomes `Paid` on delivery.
 - "Delivered sales" counts only delivered orders.
+- Coupon discounts are applied and validated on the server during checkout; the final order and payment totals include the discount.
+- Product reviews require a delivered purchase of that product. A customer can update their own review rather than creating duplicate reviews.
+- Product comparison and recently viewed history are maintained per browser session. Comparison is limited to four products.
+- Customers can download invoices only for their own orders. Admin sales CSV exports exclude cancelled orders and protect spreadsheet cells against formula injection.
 - A product that appears in any order is deactivated instead of deleted, so order history stays intact.
 - A cart line holds at most 10 units.
 - To add a product picture, copy a `.png`, `.jpg`, `.webp` or `.svg` file into `static/images/`, then select it in the product form.
