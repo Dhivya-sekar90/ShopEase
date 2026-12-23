@@ -8,8 +8,9 @@
 <div class="card mb-4"><div class="card-body">
   {{ tracker(order['status']) }}
   {% if choices %}
-  <form method="post" action="{{ url_for('admin.update_status', order_id=order['id']) }}" class="d-flex gap-2 mt-3 status-form">
+  <form method="post" action="{{ url_for('admin.update_status', order_id=order['id']) }}" class="d-flex gap-2 mt-3 status-form" data-confirm-value="Cancelled" data-confirm-message="Cancel this order? This cannot be undone.">
     {{ csrf() }}
+    <input type="hidden" name="current_status" value="{{ order['status'] }}">
     <select class="form-select" name="status" aria-label="New status">{% for s in choices %}<option>{{ s }}</option>{% endfor %}</select>
     <button class="btn btn-brand text-nowrap">Update status</button>
   </form>

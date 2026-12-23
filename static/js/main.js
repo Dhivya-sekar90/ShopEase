@@ -7,6 +7,16 @@ document.querySelectorAll("form[data-confirm]").forEach((form) => {
   });
 });
 
+// Ask only when the chosen value is the irreversible one.
+document.querySelectorAll("form[data-confirm-value]").forEach((form) => {
+  form.addEventListener("submit", (event) => {
+    const chosen = form.querySelector("select").value;
+    if (chosen === form.dataset.confirmValue && !window.confirm(form.dataset.confirmMessage)) {
+      event.preventDefault();
+    }
+  });
+});
+
 // Stop double submission of the order form.
 document.querySelectorAll("form[data-once]").forEach((form) => {
   form.addEventListener("submit", () => {

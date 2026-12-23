@@ -1,0 +1,171 @@
+"""Regression tests for the Improvement & Optimization tasks."""
+import re
+import unittest
+
+import test_app
+from database.db import execute
+
+ADDRESS = test_app.ADDRESS
+
+
+class ImprovementTest(unittest.TestCase):
+    setUp = test_app.ShopEaseTest.setUp
+    tearDown = test_app.ShopEaseTest.tearDown
+    token = test_app.ShopEaseTest.token
+    post = test_app.ShopEaseTest.post
+    row = test_app.ShopEaseTest.row
+    register = test_app.ShopEaseTest.register
+    login = test_app.ShopEaseTest.login
+    admin = test_app.ShopEaseTest.admin
+
+    def shopper(self):
+        self.register()
+        self.login()
+
+    def sql(self, statement, params=()):
+        with self.app.app_context():
+            execute(statement, params)
+
+class CartQuantityTest(ImprovementTest):
+    def test_update_rejects_bad_values_and_missing_lines(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "2"})
+        for bad in ("0", "-1", "1.5", "abc", "11"):
+            self.assertIn(b"whole number from 1 to", self.post("/cart/update/1", {"quantity": bad}).data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items")[0], 2)
+        self.assertIn(b"no longer in your cart", self.post("/cart/update/2", {"quantity": "1"}).data)
+        self.assertIn(b"not available", self.post("/cart/update/12", {"quantity": "1"}).data)
+
+class CartStockTest(ImprovementTest):
+    def test_no_route_can_put_more_than_stock_in_the_cart(self):
+        self.shopper()
+        self.sql("UPDATE products SET stock = 2 WHERE id = 1")
+        self.post("/cart/add/1", {"quantity": "2"})
+        self.assertIn(b"at most 2", self.post("/cart/add/1", {"quantity": "1"}).data)
+        self.post("/wishlist/add/1")
+        self.assertIn(b"at most 2", self.post("/wishlist/move-to-cart/1").data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items")[0], 2)
+        self.assertIsNotNone(self.row("SELECT 1 FROM wishlist"))
+
+class UnavailableCartTest(ImprovementTest):
+    def test_unavailable_lines_are_excluded_and_removable(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/cart/add/4", {"quantity": "1"})
+        self.sql("UPDATE products SET is_active = 0 WHERE id = 1")
+        page = self.client.get("/cart/").data.decode()
+        self.assertIn("not counted in the total", page)
+        self.assertIn("<span>Total</span><strong>\u20b9499.00</strong>", page)
+        self.post("/cart/remove-unavailable")
+        self.assertEqual(self.row("SELECT COUNT(*) FROM cart_items")[0], 1)
+
+class ServerTotalTest(ImprovementTest):
+    def test_forged_price_fields_cannot_change_the_order_total(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "2", "price": "1", "total": "1"})
+        forged = {**ADDRESS, "expected_total": "1", "total": "1", "price": "1"}
+        self.assertIn(b"Prices or quantities changed", self.post("/checkout", forged).data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 0)
+        self.post("/checkout", {**ADDRESS, "expected_total": "499800", "total": "1"})
+        self.assertEqual(self.row("SELECT total FROM orders")[0], 499800)
+
+class ClearCartTest(ImprovementTest):
+    def test_clear_cart_shows_empty_state_and_keeps_other_carts(self):
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        self.post("/cart/add/1", {"quantity": "1"}, other)
+        self.shopper()
+        self.post("/cart/add/4", {"quantity": "1"})
+        self.assertIn(b"data-confirm", self.client.get("/cart/").data)
+        self.assertIn(b"Your cart is empty", self.post("/cart/clear").data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM cart_items")[0], 1)
+
+class CheckoutValidationTest(ImprovementTest):
+    def test_each_bad_field_gets_its_own_message(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        page = self.post("/checkout", {**ADDRESS, "full_name": "", "city": "12345",
+                                       "pincode": "12", "expected_total": "249900"}).data.decode()
+        for message in ("Full name is required.", "City must contain letters.",
+                        "Enter a valid 6-digit PIN code."):
+            self.assertIn(message, page)
+        self.assertIn('id="city-error"', page)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 0)
+
+class DuplicateOrderTest(ImprovementTest):
+    def test_resubmitting_the_same_checkout_page_creates_one_order(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        page = self.client.get("/checkout").data.decode()
+        token = re.search(r'name="checkout_token" value="([^"]+)"', page).group(1)
+        data = {**ADDRESS, "expected_total": "249900", "checkout_token": token}
+        self.post("/checkout", data)
+        self.assertIn(b"already placed", self.post("/checkout", data).data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 1)
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id = 1")[0], 24)
+
+class OrderOwnershipTest(ImprovementTest):
+    def test_other_customers_cannot_see_an_order_anywhere(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": "249900"})
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        for path in ("/orders/1", "/orders/1/invoice", "/orders/1/confirmation"):
+            self.assertEqual(other.get(path).status_code, 404, path)
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        self.assertIn(b"You have no orders yet", other.get("/orders").data)
+
+PRODUCT = {"name": "Steel Bottle", "description": "Keeps water cold for hours.", "price": "450",
+           "stock": "5", "category_id": "1", "image": "mug.svg", "discount_percent": "0"}
+
+
+class ProductFormTest(ImprovementTest):
+    def test_field_errors_and_duplicate_names(self):
+        admin = self.admin()
+        page = self.post("/admin/products/add", {**PRODUCT, "name": "12345", "description": "x"}, admin).data
+        self.assertIn(b"Name must contain letters.", page)
+        self.assertIn(b'id="name-error"', page)
+        self.assertIn(b"already has this name",
+                      self.post("/admin/products/add", {**PRODUCT, "name": "smart watch"}, admin).data)
+        self.assertIn(b"Product added", self.post("/admin/products/add", PRODUCT, admin).data)
+
+class InvalidValueTest(ImprovementTest):
+    def test_backend_rejects_negative_and_disguised_numbers(self):
+        admin = self.admin()
+        before = tuple(self.row("SELECT price, stock FROM products WHERE id = 1"))
+        for field, bad in (("price", "-5"), ("price", "1e3"), ("price", "1_000"), ("price", "NaN"),
+                           ("stock", "-1"), ("discount_percent", "-10"), ("discount_percent", "101")):
+            form = {**PRODUCT, "name": "Wireless Headphones", field: bad}
+            self.assertNotIn(b"Product updated", self.post("/admin/products/1/edit", form, admin).data, bad)
+        self.post("/admin/products/1/stock", {"stock": "-3"}, admin)
+        self.assertEqual(tuple(self.row("SELECT price, stock FROM products WHERE id = 1")), before)
+
+class InventoryViewTest(ImprovementTest):
+    def test_filters_and_search(self):
+        admin = self.admin()
+        out = admin.get("/admin/products?view=out").data
+        self.assertIn(b"Training Football", out)
+        self.assertNotIn(b"Smart Watch", out)
+        self.assertIn(b"Smart Watch", admin.get("/admin/products?q=smart").data)
+        self.assertIn(b"No products match", admin.get("/admin/products?q=zzz").data)
+
+class OrderStatusTest(ImprovementTest):
+    def test_stale_and_skipped_changes_are_rejected(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": "249900"})
+        admin = self.admin()
+        url = "/admin/orders/1/status"
+        self.assertIn(b"allows Confirmed or Cancelled",
+                      self.post(url, {"status": "Delivered", "current_status": "Pending"}, admin).data)
+        self.post(url, {"status": "Confirmed", "current_status": "Pending"}, admin)
+        self.assertIn(b"already Confirmed",
+                      self.post(url, {"status": "Cancelled", "current_status": "Pending"}, admin).data)
+        self.assertEqual(self.row("SELECT status FROM orders")[0], "Confirmed")
+
+
+if __name__ == "__main__":
+    unittest.main()

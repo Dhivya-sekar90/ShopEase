@@ -1,7 +1,8 @@
 """Customer wishlist."""
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from database.db import execute, get_db, query
+from database.db import execute, query
+from routes.cart import add_to_cart, limit_message
 from utils.security import customer_required, safe_next
 
 bp = Blueprint("wishlist", __name__, url_prefix="/wishlist")
@@ -58,33 +59,10 @@ def move_to_cart(product_id):
         flash("This product is out of stock and remains in your wishlist.", "warning")
         return redirect(back)
 
-    db = get_db()
-    with db:
-        db.execute("INSERT OR IGNORE INTO cart (user_id) VALUES (?)", (g.user["id"],))
-        cart_id = db.execute(
-            "SELECT id FROM cart WHERE user_id = ?", (g.user["id"],)
-        ).fetchone()["id"]
-        current = db.execute(
-            "SELECT quantity FROM cart_items WHERE cart_id = ? AND product_id = ?",
-            (cart_id, product_id),
-        ).fetchone()
-        quantity = (current["quantity"] if current else 0) + 1
-        maximum = min(item["stock"], current_app.config["MAX_CART_QUANTITY"])
-        if quantity > maximum:
-            flash(
-                f"You can have at most {maximum} of {item['name']} in your cart.",
-                "warning",
-            )
-            return redirect(back)
-        db.execute(
-            "INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (?, ?, ?) "
-            "ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = excluded.quantity",
-            (cart_id, product_id, quantity),
-        )
-        db.execute(
-            "DELETE FROM wishlist WHERE user_id = ? AND product_id = ?",
-            (g.user["id"], product_id),
-        )
-
+    added, product = add_to_cart(g.user["id"], product_id, 1)
+    if not added:
+        flash(limit_message(product) if product else "This product is no longer available.", "warning")
+        return redirect(back)
+    execute("DELETE FROM wishlist WHERE user_id = ? AND product_id = ?", (g.user["id"], product_id))
     flash(f"{item['name']} moved to your cart.", "success")
     return redirect(back)

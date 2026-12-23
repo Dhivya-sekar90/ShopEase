@@ -23,17 +23,18 @@
 <form method="post" class="row g-4" data-once>
   {{ csrf() }}
   <input type="hidden" name="expected_total" value="{{ payable_total }}">
+  <input type="hidden" name="checkout_token" value="{{ checkout_token }}">
   <div class="col-lg-8">
     <div class="card"><div class="card-body">
       <h2 class="h5">Delivery address</h2>
       <div class="row g-3">
-        {{ field('full_name', 'Full name', data.get('full_name'), col='col-md-6', attrs={'maxlength': 60}) }}
-        {{ field('phone', 'Mobile number', data.get('phone'), 'tel', col='col-md-6', attrs={'pattern': '[6-9][0-9]{9}', 'title': '10-digit mobile number'}) }}
-        {{ field('line1', 'Address line 1', data.get('line1'), attrs={'maxlength': 120}) }}
-        {{ field('line2', 'Address line 2 (optional)', data.get('line2'), required=false, attrs={'maxlength': 120}) }}
-        {{ field('city', 'City', data.get('city'), col='col-md-4', attrs={'maxlength': 60}) }}
-        {{ field('state', 'State', data.get('state'), col='col-md-4', attrs={'maxlength': 60}) }}
-        {{ field('pincode', 'PIN code', data.get('pincode'), col='col-md-4', attrs={'pattern': '[1-9][0-9]{5}', 'title': '6-digit PIN code'}) }}
+        {{ field('full_name', 'Full name', data.get('full_name'), col='col-md-6', attrs={'maxlength': 60}, error=errors.get('full_name')) }}
+        {{ field('phone', 'Mobile number', data.get('phone'), 'tel', col='col-md-6', attrs={'pattern': '[6-9][0-9]{9}', 'title': '10-digit mobile number'}, error=errors.get('phone')) }}
+        {{ field('line1', 'Address line 1', data.get('line1'), attrs={'maxlength': 120}, error=errors.get('line1')) }}
+        {{ field('line2', 'Address line 2 (optional)', data.get('line2'), required=false, attrs={'maxlength': 120}, error=errors.get('line2')) }}
+        {{ field('city', 'City', data.get('city'), col='col-md-4', attrs={'maxlength': 60}, error=errors.get('city')) }}
+        {{ field('state', 'State', data.get('state'), col='col-md-4', attrs={'maxlength': 60}, error=errors.get('state')) }}
+        {{ field('pincode', 'PIN code', data.get('pincode'), col='col-md-4', attrs={'pattern': '[1-9][0-9]{5}', 'title': '6-digit PIN code'}, error=errors.get('pincode')) }}
       </div>
     </div></div>
   </div>

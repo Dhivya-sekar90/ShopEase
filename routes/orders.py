@@ -1,8 +1,10 @@
 """Checkout, order placement, confirmation, history and tracking."""
+import secrets
+
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for
 
 from database.db import get_db, query
-from routes.cart import get_cart_items, item_problem
+from routes.cart import cart_total, get_cart_items, item_problem
 from utils.security import customer_required
 from utils.validators import clean, validate_address
 
@@ -35,11 +37,23 @@ def coupon_discount(code, subtotal):
     return coupon, min(subtotal, discount)
 
 
-def place_order(user_id, address, expected_total, coupon_code=None):
+def order_for_token(user_id, token):
+    """Return the id of the order already created from this checkout page, if any."""
+    if not token:
+        return None
+    row = query("SELECT id FROM orders WHERE user_id = ? AND checkout_token = ?",
+                (user_id, token), one=True)
+    return row["id"] if row else None
+
+
+def place_order(user_id, address, expected_total, coupon_code=None, token=None):
     """Create address, order, items and payment, and reduce stock, in one transaction."""
     db = get_db()
     with db:
         db.execute("BEGIN IMMEDIATE")  # lock so two customers cannot buy the same last item
+        existing = order_for_token(user_id, token)
+        if existing:
+            return existing
         items = get_cart_items(user_id)
         if not items:
             raise CheckoutError("Your cart is empty.")
@@ -47,7 +61,7 @@ def place_order(user_id, address, expected_total, coupon_code=None):
             problem = item_problem(item)
             if problem:
                 raise CheckoutError(f"{item['name']}: {problem}")
-        subtotal = sum(item["subtotal"] for item in items)
+        subtotal = cart_total(items)
         coupon, discount = coupon_discount(coupon_code, subtotal) if coupon_code else (None, 0)
         total = subtotal - discount
         if str(total) != str(expected_total):
@@ -59,8 +73,9 @@ def place_order(user_id, address, expected_total, coupon_code=None):
             [user_id] + [address[f] for f in ADDRESS_FIELDS],
         ).lastrowid
         order_id = db.execute(
-            "INSERT INTO orders (user_id, address_id, total, coupon_code, discount) VALUES (?, ?, ?, ?, ?)",
-            (user_id, address_id, total, coupon["code"] if coupon else None, discount),
+            "INSERT INTO orders (user_id, address_id, total, coupon_code, discount, checkout_token) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, address_id, total, coupon["code"] if coupon else None, discount, token),
         ).lastrowid
         if coupon:
             updated = db.execute(
@@ -88,6 +103,14 @@ def place_order(user_id, address, expected_total, coupon_code=None):
 @bp.route("/checkout", methods=["GET", "POST"])
 @customer_required
 def checkout():
+    # A repeated submit arrives after the cart is already empty, so check this first.
+    token = request.form.get("checkout_token", "")[:64] or None
+    if request.method == "POST":
+        existing = order_for_token(g.user["id"], token)
+        if existing:
+            flash("This order was already placed.", "info")
+            return redirect(url_for("orders.confirmation", order_id=existing))
+
     items = get_cart_items(g.user["id"])
     if not items:
         flash("Your cart is empty.", "warning")
@@ -96,7 +119,7 @@ def checkout():
         flash("Please fix the highlighted items before checkout.", "warning")
         return redirect(url_for("cart.view_cart"))
 
-    subtotal = sum(i["subtotal"] for i in items)
+    subtotal = cart_total(items)
     coupon_code = session.get("coupon_code")
     try:
         coupon, discount = coupon_discount(coupon_code, subtotal) if coupon_code else (None, 0)
@@ -104,22 +127,24 @@ def checkout():
         session.pop("coupon_code", None)
         coupon, discount, coupon_code = None, 0, None
 
+    errors = {}
     if request.method == "POST":
         data = clean(request.form, *ADDRESS_FIELDS)
         errors = validate_address(data)
         if request.form.get("payment_method") != "cod":
-            errors.append("Only Cash on Delivery is available.")
+            errors["payment_method"] = "Only Cash on Delivery is available."
         if not errors:
             try:
                 order_id = place_order(
-                    g.user["id"], data, request.form.get("expected_total"), session.get("coupon_code")
+                    g.user["id"], data, request.form.get("expected_total"), session.get("coupon_code"),
+                    token
                 )
                 session.pop("coupon_code", None)
                 return redirect(url_for("orders.confirmation", order_id=order_id))
             except CheckoutError as error:
                 flash(str(error), "warning")
                 return redirect(url_for("cart.view_cart"))
-        for message in errors:
+        for message in errors.values():
             flash(message, "danger")
     else:
         last = query("SELECT * FROM addresses WHERE user_id = ? ORDER BY id DESC LIMIT 1",
@@ -127,7 +152,8 @@ def checkout():
         data = dict(last) if last else {"full_name": g.user["name"], "phone": g.user["phone"]}
 
     return render_template("shop/checkout.html", items=items, data=data, total=subtotal,
-                           coupon=coupon, discount=discount, payable_total=subtotal - discount)
+                           coupon=coupon, discount=discount, payable_total=subtotal - discount,
+                           errors=errors, checkout_token=token or secrets.token_urlsafe(16))
 
 
 @bp.post("/checkout/coupon/apply")
@@ -139,7 +165,7 @@ def apply_coupon():
         return redirect(url_for("cart.view_cart"))
     code = request.form.get("coupon_code", "").strip().upper()
     try:
-        coupon, _ = coupon_discount(code, sum(i["subtotal"] for i in items))
+        coupon, _ = coupon_discount(code, cart_total(items))
         session["coupon_code"] = coupon["code"]
         flash(f"Coupon {coupon['code']} applied.", "success")
     except CheckoutError as error:
@@ -160,8 +186,8 @@ def get_own_order(order_id):
     order = query(
         "SELECT o.*, a.full_name, a.phone, a.line1, a.line2, a.city, a.state, a.pincode, "
         "p.method AS payment_method, p.status AS payment_status FROM orders o "
-        "JOIN addresses a ON a.id = o.address_id JOIN payments p ON p.order_id = o.id "
-        "WHERE o.id = ? AND o.user_id = ?",
+        "JOIN addresses a ON a.id = o.address_id AND a.user_id = o.user_id "
+        "JOIN payments p ON p.order_id = o.id WHERE o.id = ? AND o.user_id = ?",
         (order_id, g.user["id"]),
         one=True,
     )
