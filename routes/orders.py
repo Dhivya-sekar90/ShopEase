@@ -186,8 +186,8 @@ def get_own_order(order_id):
     order = query(
         "SELECT o.*, a.full_name, a.phone, a.line1, a.line2, a.city, a.state, a.pincode, "
         "p.method AS payment_method, p.status AS payment_status FROM orders o "
-        "JOIN addresses a ON a.id = o.address_id JOIN payments p ON p.order_id = o.id "
-        "WHERE o.id = ? AND o.user_id = ?",
+        "JOIN addresses a ON a.id = o.address_id AND a.user_id = o.user_id "
+        "JOIN payments p ON p.order_id = o.id WHERE o.id = ? AND o.user_id = ?",
         (order_id, g.user["id"]),
         one=True,
     )

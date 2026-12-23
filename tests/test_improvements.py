@@ -105,6 +105,19 @@ class DuplicateOrderTest(ImprovementTest):
         self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 1)
         self.assertEqual(self.row("SELECT stock FROM products WHERE id = 1")[0], 24)
 
+class OrderOwnershipTest(ImprovementTest):
+    def test_other_customers_cannot_see_an_order_anywhere(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": "249900"})
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        for path in ("/orders/1", "/orders/1/invoice", "/orders/1/confirmation"):
+            self.assertEqual(other.get(path).status_code, 404, path)
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        self.assertIn(b"You have no orders yet", other.get("/orders").data)
+
 
 if __name__ == "__main__":
     unittest.main()
