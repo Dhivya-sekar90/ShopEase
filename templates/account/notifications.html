@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">Notifications</h1>
+    <p class="text-muted mb-0">{{ unread_count }} unread</p>
+  </div>
+  {% if unread_count %}
+  <form method="post" action="{{ url_for('notifications.mark_all_read') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-brand btn-sm" type="submit">Mark all as read</button>
+  </form>
+  {% endif %}
+</div>
+{% if not notifications %}
+<div class="empty">You have no notifications yet.</div>
+{% else %}
+<div class="list-group">
+  {% for item in notifications %}
+  <div class="list-group-item {{ 'list-group-item-light' if item['is_read'] else '' }}">
+    <div class="d-flex justify-content-between align-items-start gap-3">
+      <div>
+        <div class="fw-semibold">{{ item['title'] }} {% if not item['is_read'] %}<span class="badge text-bg-primary">New</span>{% endif %}</div>
+        <p class="mb-1">{{ item['message'] }}</p>
+        <small class="text-muted">{{ item['created_at'] }}</small>
+        <div><a href="{{ item['link'] }}" class="small">View details</a></div>
+      </div>
+      {% if not item['is_read'] %}
+      <form method="post" action="{{ url_for('notifications.mark_read', notification_id=item['id']) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-secondary" type="submit">Mark read</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

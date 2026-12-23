@@ -325,6 +325,36 @@ class ShopEaseTest(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.headers["Location"])
 
+
+    def test_order_status_creates_customer_notification(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        self.post("/admin/orders/1/status", {"status": "Confirmed"}, admin)
+        notice = self.row("SELECT * FROM notifications WHERE user_id = 2")
+        self.assertEqual(notice["title"], "Order status updated")
+        self.assertIn("Confirmed", notice["message"])
+        page = self.client.get("/notifications")
+        self.assertIn(b"Notifications", page.data)
+        self.assertIn(b"Confirmed", page.data)
+        self.assertIn(b"1 unread", page.data)
+        self.post(f"/notifications/{notice['id']}/read")
+        self.assertEqual(self.row("SELECT is_read FROM notifications WHERE id=?", (notice["id"],))[0], 1)
+
+    def test_question_answer_creates_notification_and_read_all_is_private(self):
+        self.register()
+        self.login()
+        self.post("/products/1/questions", {"question": "Does this product include a warranty?"})
+        question = self.row("SELECT id FROM product_questions")
+        admin = self.admin()
+        self.post(f"/admin/questions/{question['id']}/answer",
+                  {"answer": "Yes, it includes a one year warranty."}, admin)
+        notice = self.row("SELECT * FROM notifications")
+        self.assertIn("question was answered", notice["title"])
+        other = self.app.test_client()
+        self.assertEqual(other.get("/notifications").status_code, 302)
+        self.post("/notifications/read-all")
+        self.assertEqual(self.row("SELECT is_read FROM notifications")[0], 1)
+
     # ---- access control
     def test_access_restrictions(self):
         self.order()

@@ -304,7 +304,7 @@ def update_status(order_id):
     db = get_db()
     with db:
         db.execute("BEGIN IMMEDIATE")
-        order = db.execute("SELECT status FROM orders WHERE id = ?", (order_id,)).fetchone()
+        order = db.execute("SELECT status, user_id FROM orders WHERE id = ?", (order_id,)).fetchone()
         if order is None:
             abort(404)
         if new_status not in next_statuses(order["status"]):
@@ -313,6 +313,11 @@ def update_status(order_id):
             db.execute(
                 "UPDATE orders SET status = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
                 (new_status, order_id))
+            db.execute(
+                "INSERT INTO notifications (user_id, title, message, link) VALUES (?, ?, ?, ?)",
+                (order["user_id"], "Order status updated",
+                 f"Your order #{order_id} is now {new_status}.", f"/orders/{order_id}"),
+            )
             if new_status == "Delivered":
                 db.execute("UPDATE payments SET status = 'Paid' WHERE order_id = ?", (order_id,))
             elif new_status == "Cancelled":
@@ -370,12 +375,23 @@ def answer_question(question_id):
     answer = request.form.get("answer", "").strip()
     if not 2 <= len(answer) <= 1000:
         flash("Answer must be 2-1000 characters.", "danger")
-    elif execute(
-        """UPDATE product_questions SET answer = ?,
-           answered_at = datetime('now', 'localtime') WHERE id = ?""",
-        (answer, question_id),
-    ).rowcount:
-        flash("Answer saved.", "success")
     else:
-        abort(404)
+        question = query(
+            "SELECT user_id, product_id FROM product_questions WHERE id = ?",
+            (question_id,), one=True,
+        )
+        if question is None:
+            abort(404)
+        execute(
+            """UPDATE product_questions SET answer = ?,
+               answered_at = datetime('now', 'localtime') WHERE id = ?""",
+            (answer, question_id),
+        )
+        execute(
+            "INSERT INTO notifications (user_id, title, message, link) VALUES (?, ?, ?, ?)",
+            (question["user_id"], "Your product question was answered",
+             "An administrator answered your question.",
+             f"/products/{question['product_id']}#questions"),
+        )
+        flash("Answer saved.", "success")
     return redirect(url_for("admin.questions"))

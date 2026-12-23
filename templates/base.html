@@ -49,6 +49,9 @@
         <li class="nav-item"><a class="nav-link" href="{{ url_for('wishlist.view_wishlist') }}">Wishlist <span class="badge rounded-pill text-bg-secondary">{{ wishlist_ids|length }}</span></a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('cart.view_cart') }}">Cart <span class="badge rounded-pill badge-accent">{{ cart_count }}</span></a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('orders.history') }}">My Orders</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('notifications.inbox') }}">Notifications
+          {% if notification_unread_count %}<span class="badge rounded-pill text-bg-danger">{{ notification_unread_count }}</span>{% endif %}
+        </a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.profile') }}">Profile</a></li>
         {% else %}
         <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Login</a></li>
