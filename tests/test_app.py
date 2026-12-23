@@ -246,7 +246,7 @@ class ShopEaseTest(unittest.TestCase):
         self.login()
         self.post("/cart/add/1", {"quantity": "1"})
         invalid = self.post("/checkout/coupon/apply", {"coupon_code": "NOPE"})
-        self.assertIn(b"invalid or inactive", invalid.data)
+        self.assertIn(b"This coupon is invalid, inactive, expired or has reached its usage limit.", invalid.data)
         self.post("/checkout/coupon/apply", {"coupon_code": "FLAT50"})
         tampered = self.post("/checkout", {**ADDRESS, "expected_total": "1"})
         self.assertIn(b"changed", tampered.data)
