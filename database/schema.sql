@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS orders (
     user_id    INTEGER NOT NULL REFERENCES users(id),
     address_id INTEGER NOT NULL REFERENCES addresses(id),
     total      INTEGER NOT NULL,
+    coupon_code TEXT,
+    discount   INTEGER NOT NULL DEFAULT 0 CHECK (discount >= 0),
     status     TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN
                ('Pending', 'Confirmed', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled')),
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
