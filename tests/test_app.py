@@ -296,6 +296,33 @@ class ShopEaseTest(unittest.TestCase):
         self.post("/admin/orders/1/status", {"status": "Cancelled"}, admin)
         self.assertEqual(self.row("SELECT stock FROM products WHERE id=1")[0], 25)
 
+    def test_customer_can_ask_question_and_admin_can_answer(self):
+        self.register()
+        self.login()
+        question = self.post("/products/1/questions", {"question": "Does this product come with a warranty?"})
+        self.assertIn(b"Question submitted", question.data)
+        saved = self.row("SELECT * FROM product_questions")
+        self.assertEqual(saved["question"], "Does this product come with a warranty?")
+        self.assertEqual(self.client.get("/products/1").status_code, 200)
+
+        admin = self.admin()
+        self.assertEqual(admin.get("/admin/questions").status_code, 200)
+        answer = self.post(f"/admin/questions/{saved['id']}/answer",
+                           {"answer": "Yes, it includes a one year warranty."}, admin)
+        self.assertIn(b"Answer saved", answer.data)
+        self.assertIn(b"one year warranty", self.client.get("/products/1").data)
+
+    def test_product_question_validation_and_login(self):
+        response = self.post("/products/1/questions", {"question": "Short"})
+        self.assertIn(b"10-500 characters", response.data)
+        self.assertIsNone(self.row("SELECT 1 FROM product_questions"))
+        guest = self.app.test_client()
+        response = self.post("/products/1/questions",
+                             {"question": "Can you share more product details?"},
+                             guest, follow=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers["Location"])
+
     # ---- access control
     def test_access_restrictions(self):
         self.order()
