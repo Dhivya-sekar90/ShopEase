@@ -229,6 +229,51 @@ class ShopEaseTest(unittest.TestCase):
             coupon, discount = coupon_discount("BIGSAVE", 1200)
         self.assertEqual(discount, 1200)
 
+    def test_verified_customer_can_create_and_edit_product_review(self):
+        self.order(quantity=1, product=1)
+        admin = self.admin()
+        for status in ("Confirmed", "Shipped", "Out for Delivery", "Delivered"):
+            self.post("/admin/orders/1/status", {"status": status}, admin)
+
+        page = self.client.get("/products/1")
+        self.assertIn(b"Customer reviews", page.data)
+        self.assertIn(b"Write a review", page.data)
+        first = self.post("/products/1/reviews", {"rating": "5", "review_text": "Excellent quality and fast delivery."})
+        self.assertIn(b"review has been saved", first.data)
+        review = self.row("SELECT rating, review_text, order_id FROM product_reviews")
+        self.assertEqual(review["rating"], 5)
+        self.assertEqual(review["order_id"], 1)
+
+        updated = self.post("/products/1/reviews", {"rating": "4", "review_text": "Good quality and useful product."})
+        self.assertIn(b"review has been saved", updated.data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM product_reviews")[0], 1)
+        self.assertEqual(self.row("SELECT rating FROM product_reviews")[0], 4)
+        product_page = self.client.get("/products/1")
+        self.assertIn(b"4.0", product_page.data)
+        self.assertIn(b"Good quality and useful product.", product_page.data)
+
+    def test_product_review_requires_delivered_purchase_and_valid_input(self):
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": str(self.row("SELECT price FROM products WHERE id=1")[0])})
+        blocked = self.post("/products/1/reviews", {"rating": "5", "review_text": "This should not be accepted."})
+        self.assertIn(b"delivered purchase", blocked.data)
+        self.assertIsNone(self.row("SELECT 1 FROM product_reviews"))
+
+        admin = self.admin()
+        for status in ("Confirmed", "Shipped", "Out for Delivery", "Delivered"):
+            self.post("/admin/orders/1/status", {"status": status}, admin)
+        invalid = self.post("/products/1/reviews", {"rating": "9", "review_text": "Short"})
+        self.assertIn(b"Choose a rating", invalid.data)
+        self.assertIn(b"10-1000 characters", invalid.data)
+        self.assertIsNone(self.row("SELECT 1 FROM product_reviews"))
+
+    def test_product_review_requires_customer_login(self):
+        response = self.post("/products/1/reviews", {"rating": "5", "review_text": "Great product indeed."}, follow=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers["Location"])
+
     def test_admin_orders_sales_and_delivery(self):
         self.order()
         admin = self.admin()
