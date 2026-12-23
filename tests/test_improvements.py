@@ -36,6 +36,17 @@ class CartQuantityTest(ImprovementTest):
         self.assertIn(b"no longer in your cart", self.post("/cart/update/2", {"quantity": "1"}).data)
         self.assertIn(b"not available", self.post("/cart/update/12", {"quantity": "1"}).data)
 
+class CartStockTest(ImprovementTest):
+    def test_no_route_can_put_more_than_stock_in_the_cart(self):
+        self.shopper()
+        self.sql("UPDATE products SET stock = 2 WHERE id = 1")
+        self.post("/cart/add/1", {"quantity": "2"})
+        self.assertIn(b"at most 2", self.post("/cart/add/1", {"quantity": "1"}).data)
+        self.post("/wishlist/add/1")
+        self.assertIn(b"at most 2", self.post("/wishlist/move-to-cart/1").data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items")[0], 2)
+        self.assertIsNotNone(self.row("SELECT 1 FROM wishlist"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -40,6 +40,42 @@ def max_quantity(product):
     return min(product["stock"], current_app.config["MAX_CART_QUANTITY"])
 
 
+def add_to_cart(user_id, product_id, quantity):
+    """Add units to a cart without ever exceeding the current stock.
+
+    Stock is read inside the write transaction, so a change made by another
+    request cannot slip in between the check and the insert.
+    Returns (added, product).
+    """
+    db = get_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        product = db.execute("SELECT * FROM products WHERE id = ? AND is_active = 1",
+                             (product_id,)).fetchone()
+        if product is None:
+            return False, None
+        db.execute("INSERT OR IGNORE INTO cart (user_id) VALUES (?)", (user_id,))
+        cart_id = db.execute("SELECT id FROM cart WHERE user_id = ?", (user_id,)).fetchone()["id"]
+        row = db.execute("SELECT quantity FROM cart_items WHERE cart_id = ? AND product_id = ?",
+                         (cart_id, product_id)).fetchone()
+        wanted = quantity + (row["quantity"] if row else 0)
+        if wanted > max_quantity(product):
+            return False, product
+        db.execute(
+            "INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (?, ?, ?) "
+            "ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = excluded.quantity",
+            (cart_id, product_id, wanted),
+        )
+    return True, product
+
+
+def limit_message(product):
+    allowed = max_quantity(product)
+    if not allowed:
+        return f"{product['name']} is out of stock."
+    return f"You can have at most {allowed} of {product['name']} in your cart."
+
+
 @bp.route("/")
 @customer_required
 def view_cart():
@@ -61,24 +97,13 @@ def add(product_id):
         flash("Enter a valid quantity.", "danger")
         return redirect(back)
 
-    db = get_db()
-    with db:
-        db.execute("INSERT OR IGNORE INTO cart (user_id) VALUES (?)", (g.user["id"],))
-        cart_id = db.execute("SELECT id FROM cart WHERE user_id = ?", (g.user["id"],)).fetchone()["id"]
-        row = db.execute("SELECT quantity FROM cart_items WHERE cart_id = ? AND product_id = ?",
-                         (cart_id, product_id)).fetchone()
-        wanted = quantity + (row["quantity"] if row else 0)
-        allowed = max_quantity(product)
-        if wanted > allowed:
-            flash(f"You can have at most {allowed} of {product['name']} in your cart." if allowed
-                  else f"{product['name']} is out of stock.", "warning")
-            return redirect(back)
-        db.execute(
-            "INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (?, ?, ?) "
-            "ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = excluded.quantity",
-            (cart_id, product_id, wanted),
-        )
-    flash(f"{product['name']} added to your cart.", "success")
+    added, product = add_to_cart(g.user["id"], product_id, quantity)
+    if product is None:
+        abort(404)
+    if added:
+        flash(f"{product['name']} added to your cart.", "success")
+    else:
+        flash(limit_message(product), "warning")
     return redirect(back)
 
 
