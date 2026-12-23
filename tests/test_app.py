@@ -379,6 +379,21 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"Invalid administrator", self.post(
             "/admin/login", {"email": "asha@example.com", "password": "Secret123"}, fresh).data)
 
+    def test_admin_can_export_sales_csv_and_customers_cannot(self):
+        self.order(quantity=1)
+        guest_response = self.client.get("/admin/sales/export")
+        self.assertEqual(guest_response.status_code, 403)
+
+        response = self.admin().get('/admin/sales/export')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("attachment; filename=shopease-sales.csv",
+                      response.headers["Content-Disposition"])
+        lines = response.get_data(as_text=True).splitlines()
+        self.assertEqual(lines[0],
+                         "Order ID,Date,Customer,Email,Status,Total (paise),Discount (paise),Coupon")
+        self.assertIn("asha@example.com", lines[1])
+        self.assertIn("Pending", lines[1])
     def test_csrf_and_open_redirect(self):
         self.register()
         self.assertEqual(self.client.post("/login", data={}).status_code, 400)
