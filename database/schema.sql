@@ -121,3 +121,18 @@ CREATE TABLE IF NOT EXISTS product_reviews (
 
 CREATE INDEX IF NOT EXISTS idx_product_reviews_product
     ON product_reviews(product_id, created_at DESC);
+
+
+-- Customer questions and administrator answers for products.
+CREATE TABLE IF NOT EXISTS product_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    question TEXT NOT NULL CHECK (length(question) BETWEEN 10 AND 500),
+    answer TEXT NOT NULL DEFAULT '',
+    answered_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_questions_product
+    ON product_questions(product_id, created_at DESC);
