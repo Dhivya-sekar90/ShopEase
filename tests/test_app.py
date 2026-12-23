@@ -125,10 +125,10 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIsNone(self.row("SELECT 1 FROM wishlist WHERE product_id=2"))
         
         self.post("/wishlist/add/2")
-        self.post("/cart/add/2", {"quantity": "9"})
+        self.post("/cart/add/2", {"quantity": "10"})
         blocked = self.post("/wishlist/move-to-cart/2")
         self.assertIn(b"at most", blocked.data)
-        self.assertEqual(self.row("SELECT quantity FROM cart_items WHERE product_id=2")[0], 9)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items WHERE product_id=2")[0], 10)
         self.assertIsNotNone(self.row("SELECT 1 FROM wishlist WHERE product_id=2"))
 
     def test_checkout_history_tracking(self):
