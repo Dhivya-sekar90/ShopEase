@@ -21,11 +21,13 @@ def coupon_discount(code, subtotal):
     if not code:
         return None, 0
     coupon = query(
-        "SELECT * FROM coupons WHERE code = ? COLLATE NOCASE AND is_active = 1",
+        "SELECT * FROM coupons WHERE code = ? COLLATE NOCASE AND is_active = 1 "
+        "AND (expires_at IS NULL OR date(expires_at) >= date('now', 'localtime')) "
+        "AND (usage_limit IS NULL OR usage_count < usage_limit)",
         (code,), one=True,
     )
     if coupon is None:
-        raise CheckoutError("This coupon is invalid or inactive.")
+        raise CheckoutError("This coupon is invalid, inactive, expired or has reached its usage limit.")
     if coupon["discount_type"] == "percentage":
         discount = (subtotal * coupon["discount_value"] + 50) // 100
     else:
@@ -60,6 +62,15 @@ def place_order(user_id, address, expected_total, coupon_code=None):
             "INSERT INTO orders (user_id, address_id, total, coupon_code, discount) VALUES (?, ?, ?, ?, ?)",
             (user_id, address_id, total, coupon["code"] if coupon else None, discount),
         ).lastrowid
+        if coupon:
+            updated = db.execute(
+                "UPDATE coupons SET usage_count = usage_count + 1 WHERE id = ? AND is_active = 1 "
+                "AND (expires_at IS NULL OR date(expires_at) >= date('now', 'localtime')) "
+                "AND (usage_limit IS NULL OR usage_count < usage_limit)",
+                (coupon["id"],),
+            )
+            if updated.rowcount != 1:
+                raise CheckoutError("This coupon is no longer available.")
         for item in items:
             db.execute(
                 "INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity) "
