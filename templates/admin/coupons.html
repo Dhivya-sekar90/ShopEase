@@ -7,13 +7,15 @@
   <a class="btn btn-brand" href="{{ url_for('admin.add_coupon') }}">+ Add coupon</a>
 </div>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-  <thead><tr><th>ID</th><th>Code</th><th>Discount</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+  <thead><tr><th>ID</th><th>Code</th><th>Discount</th><th>Expiry</th><th>Uses</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
   <tbody>
     {% for c in coupons %}
     <tr>
       <td>{{ c['id'] }}</td>
       <td class="fw-semibold">{{ c['code'] }}</td>
       <td>{{ (c['discount_value']|money) if c['discount_type'] == 'fixed' else (c['discount_value'] ~ '%') }}</td>
+      <td>{{ c['expires_at'] or 'No expiry' }}</td>
+      <td>{{ c['usage_count'] }} / {{ c['usage_limit'] if c['usage_limit'] is not none else 'Unlimited' }}</td>
       <td><span class="badge text-bg-{{ 'success' if c['is_active'] else 'secondary' }}">{{ 'Active' if c['is_active'] else 'Inactive' }}</span></td>
       <td>{{ c['created_at'] }}</td>
       <td><div class="d-flex gap-1">
@@ -22,7 +24,7 @@
       </div></td>
     </tr>
     {% else %}
-    <tr><td colspan="6" class="text-center text-muted py-4">No coupons created yet.</td></tr>
+    <tr><td colspan="8" class="text-center text-muted py-4">No coupons created yet.</td></tr>
     {% endfor %}
   </tbody>
 </table></div></div>
