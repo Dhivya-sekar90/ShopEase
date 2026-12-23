@@ -1,5 +1,5 @@
 """Homepage, product listing, category browsing, search and product details."""
-from flask import Blueprint, abort, current_app, g, render_template, request
+from flask import Blueprint, abort, current_app, g, redirect, render_template, request, session, url_for
 
 from database.db import query
 from utils.validators import parse_int
@@ -9,6 +9,24 @@ bp = Blueprint("shop", __name__)
 PRODUCT_SELECT = (
     "SELECT p.*, c.name AS category_name FROM products p JOIN categories c ON c.id = p.category_id"
 )
+
+
+def recently_viewed_ids():
+    values = session.get("recently_viewed_product_ids", [])
+    return [value for value in values if isinstance(value, int) and value > 0][:6]
+
+
+def recently_viewed_products(exclude_id=None):
+    ids = [value for value in recently_viewed_ids() if value != exclude_id]
+    if not ids:
+        return []
+    placeholders = ",".join("?" for _ in ids)
+    rows = query(
+        f"{PRODUCT_SELECT} WHERE p.is_active = 1 AND p.id IN ({placeholders})",
+        ids,
+    )
+    by_id = {row["id"]: row for row in rows}
+    return [by_id[product_id] for product_id in ids if product_id in by_id]
 
 
 @bp.route("/")
@@ -35,7 +53,6 @@ def products():
 
     where, params = ["p.is_active = 1"], []
     if search:
-        # Escape LIKE wildcards so they are searched literally.
         term = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         where.append("(p.name LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')")
         params += [f"%{term}%"] * 2
@@ -56,11 +73,30 @@ def products():
                            total=total, page=page, pages=pages, sort=sort)
 
 
+@bp.route("/recently-viewed")
+def recently_viewed():
+    products = recently_viewed_products()
+    valid_ids = [product["id"] for product in products]
+    session["recently_viewed_product_ids"] = valid_ids
+    return render_template("shop/recently_viewed.html", products=products)
+
+
+@bp.route("/recently-viewed/clear", methods=["POST"])
+def clear_recently_viewed():
+    session.pop("recently_viewed_product_ids", None)
+    return redirect(url_for("shop.recently_viewed"))
+
+
 @bp.route("/products/<int:product_id>")
 def product_detail(product_id):
     product = query(f"{PRODUCT_SELECT} WHERE p.id = ? AND p.is_active = 1", (product_id,), one=True)
     if product is None:
         abort(404)
+
+    viewed = [value for value in recently_viewed_ids() if value != product_id]
+    session["recently_viewed_product_ids"] = [product_id] + viewed[:5]
+    recent_products = recently_viewed_products(exclude_id=product_id)
+
     related = query(
         f"{PRODUCT_SELECT} WHERE p.is_active = 1 AND p.category_id = ? AND p.id != ? LIMIT 4",
         (product["category_id"], product_id),
@@ -96,6 +132,6 @@ def product_detail(product_id):
         ) is not None
     return render_template(
         "shop/product_detail.html", product=product, related=related,
-        rating_summary=rating_summary, reviews=reviews,
+        recent_products=recent_products, rating_summary=rating_summary, reviews=reviews,
         user_review=user_review, can_review=can_review, questions=questions,
     )
