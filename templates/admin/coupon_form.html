@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}{{ 'Edit' if coupon_id else 'Add' }} coupon{% endblock %}
+{% block content %}
+<div class="mb-3"><a href="{{ url_for('admin.coupons') }}" class="text-decoration-none">&larr; Back to coupons</a></div>
+<div class="card p-4" style="max-width: 640px">
+  <h1 class="h3 mb-3">{{ 'Edit' if coupon_id else 'Add' }} coupon</h1>
+  <form method="post">
+    {{ csrf() }}
+    <div class="mb-3">
+      <label class="form-label" for="code">Coupon code</label>
+      <input class="form-control" id="code" name="code" value="{{ data.code }}" minlength="3" maxlength="30" pattern="[A-Za-z0-9_-]{3,30}" required>
+      <div class="form-text">3-30 letters, numbers, hyphens or underscores. Codes are case-insensitive.</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="discount_type">Discount type</label>
+      <select class="form-select" id="discount_type" name="discount_type" required>
+        <option value="percentage" {{ 'selected' if data.discount_type == 'percentage' }}>Percentage</option>
+        <option value="fixed" {{ 'selected' if data.discount_type == 'fixed' }}>Fixed amount (₹)</option>
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="discount_value">Discount value</label>
+      <input class="form-control" id="discount_value" name="discount_value" value="{{ data.discount_value }}" inputmode="decimal" required>
+      <div class="form-text">Percentage: whole number from 1 to 100. Fixed amount: ₹1 to ₹10,00,000, up to 2 decimal places.</div>
+    </div>
+    <button class="btn btn-brand" type="submit">{{ 'Save changes' if coupon_id else 'Create coupon' }}</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('admin.coupons') }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}
