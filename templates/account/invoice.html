@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShopEase - Order Invoice #{{ order['id'] }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #222; max-width: 820px; margin: 36px auto; padding: 0 24px; }
+    header, .meta, .totals { display: flex; justify-content: space-between; gap: 24px; }
+    h1 { margin-bottom: 4px; } .muted { color: #666; }
+    table { width: 100%; border-collapse: collapse; margin: 28px 0; }
+    th, td { padding: 12px 8px; border-bottom: 1px solid #ddd; text-align: left; }
+    th:last-child, td:last-child { text-align: right; }
+    .totals { justify-content: flex-end; } .totals table { width: 280px; margin-top: 0; }
+    .totals td { border: 0; } .grand { font-size: 1.15rem; font-weight: bold; }
+    @media print { body { margin: 0 auto; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>ShopEase</h1><p class="muted">Order invoice</p></div>
+    <div><strong>Invoice #{{ order['id'] }}</strong><br><span class="muted">{{ order['created_at'] }}</span></div>
+  </header>
+  <hr>
+  <section class="meta">
+    <div><h2>Bill to</h2><strong>{{ order['full_name'] }}</strong><br>{{ order['phone'] }}</div>
+    <div><h2>Ship to</h2>{{ order['line1'] }}{% if order['line2'] %}, {{ order['line2'] }}{% endif %}<br>
+      {{ order['city'] }}, {{ order['state'] }} - {{ order['pincode'] }}</div>
+  </section>
+  <p><strong>Order status:</strong> {{ order['status'] }} &nbsp; <strong>Payment:</strong> {{ order['payment_method'] }} ({{ order['payment_status'] }})</p>
+  <table>
+    <thead><tr><th>Product</th><th>Unit price</th><th>Quantity</th><th>Amount</th></tr></thead>
+    <tbody>
+      {% for item in items %}
+      <tr><td>{{ item['product_name'] }}</td><td>{{ item['unit_price']|money }}</td>
+        <td>{{ item['quantity'] }}</td><td>{{ (item['unit_price'] * item['quantity'])|money }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="totals"><table>
+    <tr><td>Subtotal</td><td>{{ (order['total'] + order['discount'])|money }}</td></tr>
+    {% if order['discount'] %}<tr><td>Discount{% if order['coupon_code'] %} ({{ order['coupon_code'] }}){% endif %}</td><td>-{{ order['discount']|money }}</td></tr>{% endif %}
+    <tr class="grand"><td>Total</td><td>{{ order['total']|money }}</td></tr>
+  </table></div>
+  <p class="muted">Thank you for shopping with ShopEase.</p>
+</body>
+</html>

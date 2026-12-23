@@ -125,6 +125,23 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"Track order", self.client.get("/orders").data)
         self.assertIn(b"Out for Delivery", self.client.get("/orders/1").data)
 
+
+    def test_customer_can_download_only_their_own_order_invoice(self):
+        self.order(quantity=1)
+        response = self.client.get("/orders/1/invoice")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.content_type)
+        self.assertIn('attachment; filename="shopease-invoice-1.html"',
+                      response.headers["Content-Disposition"])
+        self.assertIn(b"ShopEase - Order Invoice", response.data)
+        self.assertIn(b"Asha Kumar", response.data)
+        self.assertIn(b"Yoga Mat", response.data)
+
+        other = self.app.test_client()
+        self.register("other@example.com", other)
+        self.login("other@example.com", other)
+        self.assertEqual(other.get("/orders/1/invoice").status_code, 404)
+
     def test_checkout_validation_and_stale_total(self):
         self.register()
         self.login()
