@@ -176,7 +176,8 @@ def update_stock(product_id):
     if stock is None:
         flash("Stock must be a whole number from 0 to 100000.", "danger")
     elif execute("UPDATE products SET stock = ? WHERE id = ?", (stock, product_id)).rowcount:
-        flash("Stock updated.", "success")
+        name = query("SELECT name FROM products WHERE id = ?", (product_id,), one=True)["name"]
+        flash(f"Stock updated: {name} now has {stock}.", "success")
     else:
         abort(404)
     return redirect(url_for("admin.products"))
@@ -187,21 +188,24 @@ def update_stock(product_id):
 def toggle_product(product_id):
     if not execute("UPDATE products SET is_active = 1 - is_active WHERE id = ?", (product_id,)).rowcount:
         abort(404)
-    flash("Product status changed.", "success")
+    product = query("SELECT name, is_active FROM products WHERE id = ?", (product_id,), one=True)
+    state = "active and visible to customers" if product["is_active"] else "inactive and hidden"
+    flash(f"{product['name']} is now {state}.", "success")
     return redirect(url_for("admin.products"))
 
 
 @bp.post("/products/<int:product_id>/delete")
 @admin_required
 def delete_product(product_id):
-    if not query("SELECT 1 FROM products WHERE id = ?", (product_id,), one=True):
+    product = query("SELECT name FROM products WHERE id = ?", (product_id,), one=True)
+    if product is None:
         abort(404)
     if query("SELECT 1 FROM order_items WHERE product_id = ?", (product_id,), one=True):
         execute("UPDATE products SET is_active = 0 WHERE id = ?", (product_id,))
-        flash("This product appears in orders, so it was deactivated instead of deleted.", "warning")
+        flash(f"{product['name']} appears in orders, so it was deactivated instead of deleted.", "warning")
     else:
         execute("DELETE FROM products WHERE id = ?", (product_id,))
-        flash("Product deleted.", "success")
+        flash(f"{product['name']} was deleted.", "success")
     return redirect(url_for("admin.products"))
 
 
@@ -298,7 +302,8 @@ def edit_coupon(coupon_id):
 def toggle_coupon(coupon_id):
     if not execute("UPDATE coupons SET is_active = 1 - is_active WHERE id = ?", (coupon_id,)).rowcount:
         abort(404)
-    flash("Coupon status changed.", "success")
+    coupon = query("SELECT code, is_active FROM coupons WHERE id = ?", (coupon_id,), one=True)
+    flash(f"Coupon {coupon['code']} is now {'active' if coupon['is_active'] else 'inactive'}.", "success")
     return redirect(url_for("admin.coupons"))
 
 
