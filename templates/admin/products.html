@@ -16,16 +16,16 @@
   <input class="form-control" type="search" name="q" value="{{ search }}" maxlength="80" placeholder="Find a product by name" aria-label="Find a product by name">
   <button class="btn btn-outline-brand">Find</button>
 </form>
-<div class="card"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
+<div class="card"><div class="table-responsive"><table class="table table-hover mb-0 align-middle stack-table">
   <thead><tr><th>ID</th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead>
   <tbody>
     {% for p in products %}
     <tr>
-      <td>{{ p['id'] }}</td>
-      <td><img class="thumb-sm me-2" src="{{ url_for('static', filename='images/' ~ p['image']) }}" alt="">{{ p['name'] }}</td>
-      <td>{{ p['category_name'] }}</td>
-      <td>{{ p['price']|money }}</td>
-      <td>
+      <td data-label="ID">{{ p['id'] }}</td>
+      <td data-label="Product"><img class="thumb-sm me-2" src="{{ url_for('static', filename='images/' ~ p['image']) }}" alt="">{{ p['name'] }}</td>
+      <td data-label="Category">{{ p['category_name'] }}</td>
+      <td data-label="Price">{{ p['price']|money }}</td>
+      <td data-label="Stock">
         <form method="post" action="{{ url_for('admin.update_stock', product_id=p['id']) }}" class="d-flex gap-1">
           {{ csrf() }}
           <input class="form-control form-control-sm qty {{ 'is-invalid' if p['stock'] <= low_stock }}" type="number" name="stock" min="0" max="100000" value="{{ p['stock'] }}" aria-label="Stock for {{ p['name'] }}" required>
@@ -35,8 +35,8 @@
         {% elif p['stock'] <= low_stock %}<span class="badge text-bg-warning mt-1">Low stock</span>
         {% else %}<span class="badge text-bg-success mt-1">In stock</span>{% endif %}
       </td>
-      <td><span class="badge text-bg-{{ 'success' if p['is_active'] else 'secondary' }}">{{ 'Active' if p['is_active'] else 'Inactive' }}</span></td>
-      <td><div class="d-flex gap-1">
+      <td data-label="Status"><span class="badge text-bg-{{ 'success' if p['is_active'] else 'secondary' }}">{{ 'Active' if p['is_active'] else 'Inactive' }}</span></td>
+      <td data-label="Actions"><div class="d-flex flex-wrap gap-1">
         <a class="btn btn-sm btn-outline-brand" href="{{ url_for('admin.edit_product', product_id=p['id']) }}">Edit</a>
         <form method="post" action="{{ url_for('admin.toggle_product', product_id=p['id']) }}">{{ csrf() }}<button class="btn btn-sm btn-outline-secondary">{{ 'Deactivate' if p['is_active'] else 'Activate' }}</button></form>
         <form method="post" action="{{ url_for('admin.delete_product', product_id=p['id']) }}" data-confirm="Delete this product?">{{ csrf() }}<button class="btn btn-sm btn-outline-danger">Delete</button></form>

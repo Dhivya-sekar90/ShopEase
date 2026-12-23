@@ -59,3 +59,16 @@ a { color: var(--brand); }
 
 @media (max-width: 576px) { .tracker li { font-size: .7rem; } }
 .navbar .nav-link { white-space: nowrap; }
+
+/* Small screens: show each admin product as a card so no control sits off-screen. */
+@media (max-width: 767.98px) {
+  .stack-table thead { display: none; }
+  .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
+  .stack-table tr { border-bottom: 2px solid var(--line); padding: .5rem 0; }
+  .stack-table td { border: 0; padding: .25rem .75rem; }
+  .stack-table td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; color: #6b6860; }
+}
+@media (max-width: 400px) {
+  .coupon-group { flex-direction: column; gap: .5rem; }
+  .coupon-group > .form-control, .coupon-group > .btn { width: 100%; margin: 0; border-radius: 3px !important; }
+}

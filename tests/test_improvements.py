@@ -188,6 +188,12 @@ class MissingRecordTest(ImprovementTest):
             self.assertEqual(response.status_code, 404, path)
             self.assertIn(b"Back to dashboard", response.data)
 
+class ResponsiveMarkupTest(ImprovementTest):
+    def test_admin_product_cells_are_labelled_for_small_screens(self):
+        page = self.admin().get("/admin/products").data
+        self.assertIn(b"stack-table", page)
+        self.assertIn(b'data-label="Actions"', page)
+
 
 if __name__ == "__main__":
     unittest.main()
