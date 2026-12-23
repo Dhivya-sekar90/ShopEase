@@ -494,7 +494,8 @@ class ShopEaseTest(unittest.TestCase):
         self.assertEqual(self.row(
             "SELECT is_visible FROM product_reviews WHERE id=?", (review["id"],)
         )[0], 0)
-        self.assertNotIn(b"A review used to verify moderation.", self.client.get("/products/1").data)
+        hidden_page = self.client.get("/products/1").data
+        self.assertIn(b"No reviews yet. Be the first verified customer", hidden_page)
 
         restored = self.post(f"/admin/reviews/{review['id']}/visibility", client=admin)
         self.assertIn(b"visible", restored.data.lower())
