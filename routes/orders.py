@@ -1,5 +1,5 @@
 """Checkout, order placement, confirmation, history and tracking."""
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for
 
 from database.db import get_db, query
 from routes.cart import get_cart_items, item_problem
@@ -176,6 +176,17 @@ def history():
 def detail(order_id):
     order, items = get_own_order(order_id)
     return render_template("account/order_detail.html", order=order, items=items)
+
+
+@bp.route("/orders/<int:order_id>/invoice")
+@customer_required
+def invoice(order_id):
+    """Download an invoice built only from the signed-in customer's saved order."""
+    order, items = get_own_order(order_id)
+    html = render_template("account/invoice.html", order=order, items=items)
+    response = Response(html, content_type="text/html; charset=utf-8")
+    response.headers["Content-Disposition"] = f'attachment; filename="shopease-invoice-{order_id}.html"'
+    return response
 
 
 @bp.route("/orders/<int:order_id>/confirmation")
