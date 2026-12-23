@@ -52,6 +52,14 @@ def init_db():
             "ALTER TABLE products ADD COLUMN discount_percent INTEGER NOT NULL DEFAULT 0"
         )
 
+    coupon_columns = {row["name"] for row in db.execute("PRAGMA table_info(coupons)").fetchall()}
+    if "expires_at" not in coupon_columns:
+        db.execute("ALTER TABLE coupons ADD COLUMN expires_at TEXT")
+    if "usage_limit" not in coupon_columns:
+        db.execute("ALTER TABLE coupons ADD COLUMN usage_limit INTEGER")
+    if "usage_count" not in coupon_columns:
+        db.execute("ALTER TABLE coupons ADD COLUMN usage_count INTEGER NOT NULL DEFAULT 0")
+
     order_columns = {row["name"] for row in db.execute("PRAGMA table_info(orders)").fetchall()}
     if "coupon_code" not in order_columns:
         db.execute("ALTER TABLE orders ADD COLUMN coupon_code TEXT")
