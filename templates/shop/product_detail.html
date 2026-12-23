@@ -128,6 +128,11 @@
   {% endfor %}
 </section>
 
+{% if recent_products %}
+<h2 class="h4 mt-5 mb-3">Recently viewed</h2>
+<div class="row g-4">{% for p in recent_products %}{{ product_card(p, wishlist_ids) }}{% endfor %}</div>
+{% endif %}
+
 {% if related %}
 <h2 class="h4 mt-5 mb-3">Related products</h2>
 <div class="row g-4">{% for p in related %}{{ product_card(p, wishlist_ids) }}{% endfor %}</div>
