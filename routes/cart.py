@@ -137,6 +137,15 @@ def update(product_id):
     return redirect(url_for("cart.view_cart"))
 
 
+@bp.post("/clear")
+@customer_required
+def clear():
+    execute("DELETE FROM cart_items WHERE cart_id = (SELECT id FROM cart WHERE user_id = ?)",
+            (g.user["id"],))
+    flash("Your cart has been cleared.", "info")
+    return redirect(url_for("cart.view_cart"))
+
+
 @bp.post("/remove-unavailable")
 @customer_required
 def remove_unavailable():

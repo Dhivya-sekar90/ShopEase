@@ -69,6 +69,18 @@ class ServerTotalTest(ImprovementTest):
         self.post("/checkout", {**ADDRESS, "expected_total": "499800", "total": "1"})
         self.assertEqual(self.row("SELECT total FROM orders")[0], 499800)
 
+class ClearCartTest(ImprovementTest):
+    def test_clear_cart_shows_empty_state_and_keeps_other_carts(self):
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        self.post("/cart/add/1", {"quantity": "1"}, other)
+        self.shopper()
+        self.post("/cart/add/4", {"quantity": "1"})
+        self.assertIn(b"data-confirm", self.client.get("/cart/").data)
+        self.assertIn(b"Your cart is empty", self.post("/cart/clear").data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM cart_items")[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
