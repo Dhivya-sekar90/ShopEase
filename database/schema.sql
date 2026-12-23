@@ -136,3 +136,18 @@ CREATE TABLE IF NOT EXISTS product_questions (
 
 CREATE INDEX IF NOT EXISTS idx_product_questions_product
     ON product_questions(product_id, created_at DESC);
+
+
+-- Customer notifications for order updates and product question answers.
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    link TEXT NOT NULL DEFAULT '/orders',
+    is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user
+    ON notifications(user_id, is_read, created_at DESC);
