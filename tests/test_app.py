@@ -313,6 +313,8 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"one year warranty", self.client.get("/products/1").data)
 
     def test_product_question_validation_and_login(self):
+        self.register()
+        self.login()
         response = self.post("/products/1/questions", {"question": "Short"})
         self.assertIn(b"10-500 characters", response.data)
         self.assertIsNone(self.row("SELECT 1 FROM product_questions"))
