@@ -1,5 +1,5 @@
 """Homepage, product listing, category browsing, search and product details."""
-from flask import Blueprint, abort, current_app, render_template, request
+from flask import Blueprint, abort, current_app, g, render_template, request
 
 from database.db import query
 from utils.validators import parse_int
@@ -65,4 +65,31 @@ def product_detail(product_id):
         f"{PRODUCT_SELECT} WHERE p.is_active = 1 AND p.category_id = ? AND p.id != ? LIMIT 4",
         (product["category_id"], product_id),
     )
-    return render_template("shop/product_detail.html", product=product, related=related)
+    rating_summary = query(
+        "SELECT ROUND(AVG(rating), 1) AS average_rating, COUNT(*) AS review_count "
+        "FROM product_reviews WHERE product_id = ?",
+        (product_id,), one=True,
+    )
+    reviews = query(
+        """SELECT r.*, u.name AS reviewer_name FROM product_reviews r
+           JOIN users u ON u.id = r.user_id
+           WHERE r.product_id = ? ORDER BY r.created_at DESC, r.id DESC""",
+        (product_id,),
+    )
+    user_review = None
+    can_review = False
+    if g.user and g.user["role"] == "customer":
+        user_review = query(
+            "SELECT * FROM product_reviews WHERE product_id = ? AND user_id = ?",
+            (product_id, g.user["id"]), one=True,
+        )
+        can_review = query(
+            """SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id = o.id
+               WHERE o.user_id = ? AND oi.product_id = ? AND o.status = 'Delivered' LIMIT 1""",
+            (g.user["id"], product_id), one=True,
+        ) is not None
+    return render_template(
+        "shop/product_detail.html", product=product, related=related,
+        rating_summary=rating_summary, reviews=reviews,
+        user_review=user_review, can_review=can_review,
+    )
