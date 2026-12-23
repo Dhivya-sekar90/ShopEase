@@ -104,11 +104,12 @@ def checkout():
         session.pop("coupon_code", None)
         coupon, discount, coupon_code = None, 0, None
 
+    errors = {}
     if request.method == "POST":
         data = clean(request.form, *ADDRESS_FIELDS)
         errors = validate_address(data)
         if request.form.get("payment_method") != "cod":
-            errors.append("Only Cash on Delivery is available.")
+            errors["payment_method"] = "Only Cash on Delivery is available."
         if not errors:
             try:
                 order_id = place_order(
@@ -119,7 +120,7 @@ def checkout():
             except CheckoutError as error:
                 flash(str(error), "warning")
                 return redirect(url_for("cart.view_cart"))
-        for message in errors:
+        for message in errors.values():
             flash(message, "danger")
     else:
         last = query("SELECT * FROM addresses WHERE user_id = ? ORDER BY id DESC LIMIT 1",
@@ -127,7 +128,8 @@ def checkout():
         data = dict(last) if last else {"full_name": g.user["name"], "phone": g.user["phone"]}
 
     return render_template("shop/checkout.html", items=items, data=data, total=subtotal,
-                           coupon=coupon, discount=discount, payable_total=subtotal - discount)
+                           coupon=coupon, discount=discount, payable_total=subtotal - discount,
+                           errors=errors)
 
 
 @bp.post("/checkout/coupon/apply")

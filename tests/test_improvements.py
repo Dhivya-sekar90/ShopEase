@@ -81,6 +81,18 @@ class ClearCartTest(ImprovementTest):
         self.assertIn(b"Your cart is empty", self.post("/cart/clear").data)
         self.assertEqual(self.row("SELECT COUNT(*) FROM cart_items")[0], 1)
 
+class CheckoutValidationTest(ImprovementTest):
+    def test_each_bad_field_gets_its_own_message(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        page = self.post("/checkout", {**ADDRESS, "full_name": "", "city": "12345",
+                                       "pincode": "12", "expected_total": "249900"}).data.decode()
+        for message in ("Full name is required.", "City must contain letters.",
+                        "Enter a valid 6-digit PIN code."):
+            self.assertIn(message, page)
+        self.assertIn('id="city-error"', page)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,10 +1,11 @@
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 
-{% macro field(name, label, value='', type='text', required=true, col='col-12', attrs={}) %}
+{% macro field(name, label, value='', type='text', required=true, col='col-12', attrs={}, error=none) %}
 <div class="{{ col }}">
   <label class="form-label" for="{{ name }}">{{ label }}</label>
-  <input class="form-control" id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value or '' }}"
-         {% if required %}required{% endif %}{{ attrs|xmlattr }}>
+  <input class="form-control{{ ' is-invalid' if error }}" id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value or '' }}"
+         {% if required %}required{% endif %}{% if error %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}{{ attrs|xmlattr }}>
+  {% if error %}<div class="invalid-feedback" id="{{ name }}-error">{{ error }}</div>{% endif %}
 </div>
 {% endmacro %}
 
