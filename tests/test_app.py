@@ -261,6 +261,45 @@ class ShopEaseTest(unittest.TestCase):
             coupon, discount = coupon_discount("BIGSAVE", 1200)
         self.assertEqual(discount, 1200)
 
+    def test_coupon_expiry_and_usage_limit(self):
+        from datetime import date, timedelta
+
+        admin = self.admin()
+        expired = (date.today() - timedelta(days=1)).isoformat()
+        future = (date.today() + timedelta(days=30)).isoformat()
+        invalid = self.post("/admin/coupons/add",
+                            {"code": "BADLIMIT", "discount_type": "percentage",
+                             "discount_value": "10", "usage_limit": "0"}, admin)
+        self.assertIn(b"Usage limit must", invalid.data)
+
+        self.post("/admin/coupons/add",
+                  {"code": "OLDDEAL", "discount_type": "percentage",
+                   "discount_value": "10", "expires_at": expired}, admin)
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        rejected = self.post("/checkout/coupon/apply", {"coupon_code": "OLDDEAL"})
+        self.assertIn(b"expired", rejected.data)
+        self.assertEqual(self.row("SELECT usage_count FROM coupons WHERE code='OLDDEAL'")[0], 0)
+
+        self.post("/admin/coupons/add",
+                  {"code": "ONCEONLY", "discount_type": "percentage",
+                   "discount_value": "10", "expires_at": future, "usage_limit": "1"}, admin)
+        self.post("/checkout/coupon/apply", {"coupon_code": "ONCEONLY"})
+        subtotal = self.row("SELECT price FROM products WHERE id=1")[0]
+        total = subtotal - (subtotal * 10 + 50) // 100
+        placed = self.post("/checkout", {**ADDRESS, "expected_total": str(total)})
+        self.assertIn(b"Your order is placed", placed.data)
+        self.assertEqual(self.row("SELECT usage_count FROM coupons WHERE code='ONCEONLY'")[0], 1)
+
+        other = self.app.test_client()
+        self.register("second@example.com", other)
+        self.login("second@example.com", other)
+        self.post("/cart/add/1", {"quantity": "1"}, other)
+        unavailable = self.post("/checkout/coupon/apply", {"coupon_code": "ONCEONLY"}, other)
+        self.assertIn(b"usage limit", unavailable.data.lower())
+        self.assertEqual(self.row("SELECT usage_count FROM coupons WHERE code='ONCEONLY'")[0], 1)
+
     def test_verified_customer_can_create_and_edit_product_review(self):
         self.order(quantity=1, product=1)
         admin = self.admin()
