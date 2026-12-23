@@ -104,13 +104,13 @@ def product_detail(product_id):
     )
     rating_summary = query(
         "SELECT ROUND(AVG(rating), 1) AS average_rating, COUNT(*) AS review_count "
-        "FROM product_reviews WHERE product_id = ?",
+        "FROM product_reviews WHERE product_id = ? AND is_visible = 1",
         (product_id,), one=True,
     )
     reviews = query(
         """SELECT r.*, u.name AS reviewer_name FROM product_reviews r
            JOIN users u ON u.id = r.user_id
-           WHERE r.product_id = ? ORDER BY r.created_at DESC, r.id DESC""",
+           WHERE r.product_id = ? AND r.is_visible = 1 ORDER BY r.created_at DESC, r.id DESC""",
         (product_id,),
     )
     questions = query(
