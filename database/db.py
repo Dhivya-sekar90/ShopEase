@@ -60,6 +60,10 @@ def init_db():
     if "usage_count" not in coupon_columns:
         db.execute("ALTER TABLE coupons ADD COLUMN usage_count INTEGER NOT NULL DEFAULT 0")
 
+    review_columns = {row["name"] for row in db.execute("PRAGMA table_info(product_reviews)").fetchall()}
+    if "is_visible" not in review_columns:
+        db.execute("ALTER TABLE product_reviews ADD COLUMN is_visible INTEGER NOT NULL DEFAULT 1")
+
     order_columns = {row["name"] for row in db.execute("PRAGMA table_info(orders)").fetchall()}
     if "coupon_code" not in order_columns:
         db.execute("ALTER TABLE orders ADD COLUMN coupon_code TEXT")

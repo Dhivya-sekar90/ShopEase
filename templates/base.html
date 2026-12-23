@@ -21,7 +21,7 @@
     <div class="collapse navbar-collapse" id="mainNav">
       {% if is_admin %}
       <ul class="navbar-nav me-auto">
-        {% for endpoint, label in [('admin.dashboard','Dashboard'), ('admin.products','Products'), ('admin.orders','Orders'), ('admin.customers','Customers'), ('admin.coupons','Coupons'), ('admin.sales','Sales')] %}
+        {% for endpoint, label in [('admin.dashboard','Dashboard'), ('admin.products','Products'), ('admin.orders','Orders'), ('admin.customers','Customers'), ('admin.coupons','Coupons'), ('admin.reviews','Reviews'), ('admin.sales','Sales')] %}
         <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == endpoint }}" href="{{ url_for(endpoint) }}">{{ label }}</a></li>
         {% endfor %}
       </ul>

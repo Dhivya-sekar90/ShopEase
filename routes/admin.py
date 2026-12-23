@@ -449,3 +449,30 @@ def answer_question(question_id):
         )
         flash("Answer saved.", "success")
     return redirect(url_for("admin.questions"))
+
+
+# ---------------------------------------------------------------- Product review moderation
+
+@bp.route("/reviews")
+@admin_required
+def reviews():
+    rows = query(
+        """SELECT r.*, p.name AS product_name, u.name AS customer_name
+           FROM product_reviews r
+           JOIN products p ON p.id = r.product_id
+           JOIN users u ON u.id = r.user_id
+           ORDER BY r.is_visible ASC, r.created_at DESC, r.id DESC"""
+    )
+    return render_template("admin/reviews.html", reviews=rows)
+
+
+@bp.post("/reviews/<int:review_id>/visibility")
+@admin_required
+def toggle_review_visibility(review_id):
+    review = query("SELECT is_visible FROM product_reviews WHERE id = ?", (review_id,), one=True)
+    if review is None:
+        abort(404)
+    new_visibility = 0 if review["is_visible"] else 1
+    execute("UPDATE product_reviews SET is_visible = ? WHERE id = ?", (new_visibility, review_id))
+    flash("Review is now visible." if new_visibility else "Review has been hidden.", "success")
+    return redirect(url_for("admin.reviews"))

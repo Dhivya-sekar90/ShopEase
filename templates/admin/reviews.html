@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Review moderation{% endblock %}
+{% block content %}
+<h1 class="h3 mb-4">Product review moderation</h1>
+<p class="text-muted">Hidden reviews are excluded from product pages and rating averages. You can restore them at any time.</p>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+  <thead><tr><th>Product</th><th>Customer</th><th>Rating</th><th>Review</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
+  <tbody>
+  {% for review in reviews %}
+    <tr>
+      <td>{{ review['product_name'] }}</td>
+      <td>{{ review['customer_name'] }}</td>
+      <td>{{ review['rating'] }}/5</td>
+      <td class="text-break">{{ review['review_text'] }}</td>
+      <td>{{ review['created_at'] }}</td>
+      <td><span class="badge text-bg-{{ 'success' if review['is_visible'] else 'secondary' }}">{{ 'Visible' if review['is_visible'] else 'Hidden' }}</span></td>
+      <td><form method="post" action="{{ url_for('admin.toggle_review_visibility', review_id=review['id']) }}">
+        {{ csrf() }}
+        <button class="btn btn-sm btn-outline-secondary" type="submit">{{ 'Hide' if review['is_visible'] else 'Show' }}</button>
+      </form></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="text-center text-muted py-4">No product reviews yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}
