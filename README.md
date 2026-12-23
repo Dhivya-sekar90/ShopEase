@@ -43,6 +43,8 @@ Customers create their own accounts at `/register`.
 
 Tests use a temporary database and do not touch your data.
 
+The manual regression steps and known limitations are in [docs/regression-tests.md](docs/regression-tests.md).
+
 ## Reset the data
 
 Stop the app, then:
