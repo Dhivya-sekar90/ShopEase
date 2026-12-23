@@ -27,7 +27,7 @@ def coupon_discount(code, subtotal):
         (code,), one=True,
     )
     if coupon is None:
-        raise CheckoutError("This coupon is invalid, inactive, expired or has reached its usage limit.")
+        raise CheckoutError("This coupon is invalid or inactive, expired or has reached its usage limit.")
     if coupon["discount_type"] == "percentage":
         discount = (subtotal * coupon["discount_value"] + 50) // 100
     else:
