@@ -346,8 +346,13 @@ def update_status(order_id):
         order = db.execute("SELECT status, user_id FROM orders WHERE id = ?", (order_id,)).fetchone()
         if order is None:
             abort(404)
-        if new_status not in next_statuses(order["status"]):
-            flash("That status change is not allowed.", "danger")
+        seen = request.form.get("current_status")
+        if seen and seen != order["status"]:
+            flash(f"This order is already {order['status']}. Check it and try again.", "warning")
+        elif new_status not in next_statuses(order["status"]):
+            allowed = " or ".join(next_statuses(order["status"])) or "no further change"
+            flash(f"That status change is not allowed. A {order['status']} order allows {allowed}.",
+                  "danger")
         else:
             db.execute(
                 "UPDATE orders SET status = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",

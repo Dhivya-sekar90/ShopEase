@@ -152,6 +152,20 @@ class InventoryViewTest(ImprovementTest):
         self.assertIn(b"Smart Watch", admin.get("/admin/products?q=smart").data)
         self.assertIn(b"No products match", admin.get("/admin/products?q=zzz").data)
 
+class OrderStatusTest(ImprovementTest):
+    def test_stale_and_skipped_changes_are_rejected(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": "249900"})
+        admin = self.admin()
+        url = "/admin/orders/1/status"
+        self.assertIn(b"allows Confirmed or Cancelled",
+                      self.post(url, {"status": "Delivered", "current_status": "Pending"}, admin).data)
+        self.post(url, {"status": "Confirmed", "current_status": "Pending"}, admin)
+        self.assertIn(b"already Confirmed",
+                      self.post(url, {"status": "Cancelled", "current_status": "Pending"}, admin).data)
+        self.assertEqual(self.row("SELECT status FROM orders")[0], "Confirmed")
+
 
 if __name__ == "__main__":
     unittest.main()
