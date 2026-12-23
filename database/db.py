@@ -52,6 +52,12 @@ def init_db():
             "ALTER TABLE products ADD COLUMN discount_percent INTEGER NOT NULL DEFAULT 0"
         )
 
+    order_columns = {row["name"] for row in db.execute("PRAGMA table_info(orders)").fetchall()}
+    if "coupon_code" not in order_columns:
+        db.execute("ALTER TABLE orders ADD COLUMN coupon_code TEXT")
+    if "discount" not in order_columns:
+        db.execute("ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0")
+
     with db:
         if not db.execute("SELECT 1 FROM users WHERE role = 'admin'").fetchone():
             db.execute(
