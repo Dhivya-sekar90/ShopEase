@@ -98,6 +98,33 @@
   {% endif %}
 </section>
 
+<section id="questions" class="mt-5">
+  <h2 class="h4 mb-3">Questions &amp; answers</h2>
+  {% if g.user and g.user['role'] == 'customer' %}
+  <form method="post" action="{{ url_for('questions.ask_question', product_id=product['id']) }}" class="card card-body mb-4">
+    {{ csrf() }}
+    <label class="form-label" for="product-question">Ask about this product</label>
+    <textarea class="form-control mb-2" id="product-question" name="question" rows="2" minlength="10" maxlength="500" required></textarea>
+    <button class="btn btn-outline-brand align-self-start" type="submit">Submit question</button>
+  </form>
+  {% elif not g.user %}
+  <p><a href="{{ url_for('auth.login', next=request.path ~ '#questions') }}">Log in</a> to ask a question.</p>
+  {% endif %}
+  {% for item in questions %}
+  <article class="border-bottom py-3">
+    <p class="mb-1"><strong>Q:</strong> {{ item['question'] }}</p>
+    <small class="text-muted">Asked by {{ item['asker_name'] }} · {{ item['created_at'] }}</small>
+    {% if item['answer'] %}
+    <p class="mt-2 mb-0"><strong>Answer:</strong> {{ item['answer'] }}</p>
+    {% else %}
+    <p class="mt-2 mb-0 text-muted">Waiting for an answer.</p>
+    {% endif %}
+  </article>
+  {% else %}
+  <p class="text-muted">No questions yet.</p>
+  {% endfor %}
+</section>
+
 {% if related %}
 <h2 class="h4 mt-5 mb-3">Related products</h2>
 <div class="row g-4">{% for p in related %}{{ product_card(p, wishlist_ids) }}{% endfor %}</div>
