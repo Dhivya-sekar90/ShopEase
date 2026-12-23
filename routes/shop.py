@@ -76,6 +76,12 @@ def product_detail(product_id):
            WHERE r.product_id = ? ORDER BY r.created_at DESC, r.id DESC""",
         (product_id,),
     )
+    questions = query(
+        """SELECT q.*, u.name AS asker_name FROM product_questions q
+           JOIN users u ON u.id = q.user_id
+           WHERE q.product_id = ? ORDER BY q.created_at DESC, q.id DESC""",
+        (product_id,),
+    )
     user_review = None
     can_review = False
     if g.user and g.user["role"] == "customer":
@@ -91,5 +97,5 @@ def product_detail(product_id):
     return render_template(
         "shop/product_detail.html", product=product, related=related,
         rating_summary=rating_summary, reviews=reviews,
-        user_review=user_review, can_review=can_review,
+        user_review=user_review, can_review=can_review, questions=questions,
     )
