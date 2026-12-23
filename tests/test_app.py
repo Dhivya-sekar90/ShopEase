@@ -155,10 +155,38 @@ class ShopEaseTest(unittest.TestCase):
         for text in (b"Price must", b"Stock must", b"valid image"):
             self.assertIn(text, bad.data)
 
+
+    def test_admin_coupon_management(self):
+        admin = self.admin()
+        self.assertEqual(admin.get("/admin/coupons").status_code, 200)
+        fixed = {"code": "SAVE25", "discount_type": "fixed", "discount_value": "25.50"}
+        self.assertIn(b"Coupon created", self.post("/admin/coupons/add", fixed, admin).data)
+        coupon = self.row("SELECT * FROM coupons WHERE code='SAVE25'")
+        self.assertEqual(coupon["discount_value"], 2550)
+        self.assertEqual(coupon["discount_type"], "fixed")
+
+        duplicate = self.post("/admin/coupons/add",
+                              {"code": "save25", "discount_type": "percentage", "discount_value": "10"},
+                              admin)
+        self.assertIn(b"already exists", duplicate.data)
+        invalid = self.post("/admin/coupons/add",
+                            {"code": "BAD CODE", "discount_type": "percentage", "discount_value": "101"},
+                            admin)
+        self.assertIn(b"Coupon code must", invalid.data)
+        self.assertIn(b"Percentage discount must", invalid.data)
+
+        self.post(f"/admin/coupons/{coupon['id']}/edit",
+                  {"code": "SAVE10", "discount_type": "percentage", "discount_value": "10"}, admin)
+        updated = self.row("SELECT * FROM coupons WHERE id=?", (coupon["id"],))
+        self.assertEqual(updated["code"], "SAVE10")
+        self.assertEqual(updated["discount_value"], 10)
+        self.post(f"/admin/coupons/{coupon['id']}/toggle", client=admin)
+        self.assertEqual(self.row("SELECT is_active FROM coupons WHERE id=?", (coupon["id"],))[0], 0)
+
     def test_admin_orders_sales_and_delivery(self):
         self.order()
         admin = self.admin()
-        for url in ("/admin/", "/admin/customers", "/admin/orders", "/admin/orders/1", "/admin/sales"):
+        for url in ("/admin/", "/admin/customers", "/admin/orders", "/admin/orders/1", "/admin/coupons", "/admin/sales"):
             self.assertEqual(admin.get(url).status_code, 200, url)
         self.assertIn(b"not allowed",
                       self.post("/admin/orders/1/status", {"status": "Delivered"}, admin).data)
@@ -181,7 +209,7 @@ class ShopEaseTest(unittest.TestCase):
     def test_access_restrictions(self):
         self.order()
         admin_urls = ("/admin/", "/admin/products", "/admin/products/add", "/admin/orders",
-                      "/admin/orders/1", "/admin/customers", "/admin/sales")
+                      "/admin/orders/1", "/admin/customers", "/admin/coupons", "/admin/sales")
         for url in admin_urls:
             self.assertEqual(self.client.get(url).status_code, 403, url)
             self.assertEqual(self.app.test_client().get(url).status_code, 302, url)

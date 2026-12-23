@@ -1,5 +1,7 @@
 """Administrator login, dashboard, products, stock, customers, orders and sales."""
 import os
+import re
+import sqlite3
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash
@@ -179,6 +181,86 @@ def delete_product(product_id):
         execute("DELETE FROM products WHERE id = ?", (product_id,))
         flash("Product deleted.", "success")
     return redirect(url_for("admin.products"))
+
+
+
+# ---------------------------------------------------------------- Coupons
+
+@bp.route("/coupons")
+@admin_required
+def coupons():
+    rows = query("SELECT * FROM coupons ORDER BY id DESC")
+    return render_template("admin/coupons.html", coupons=rows)
+
+
+def coupon_form(coupon_id=None):
+    data = {"code": "", "discount_type": "percentage", "discount_value": ""}
+    if coupon_id:
+        row = query("SELECT * FROM coupons WHERE id = ?", (coupon_id,), one=True)
+        if row is None:
+            abort(404)
+        value = row["discount_value"]
+        display_value = (str(value) if row["discount_type"] == "percentage"
+                         else f"{value // 100}.{value % 100:02d}")
+        data = {"code": row["code"], "discount_type": row["discount_type"],
+                "discount_value": display_value}
+
+    if request.method == "POST":
+        data = clean(request.form, "code", "discount_type", "discount_value")
+        data["code"] = data["code"].upper()
+        errors = []
+        if not re.fullmatch(r"[A-Z0-9_-]{3,30}", data["code"]):
+            errors.append("Coupon code must be 3-30 characters using letters, numbers, hyphens or underscores.")
+        if data["discount_type"] == "percentage":
+            value = parse_int(data["discount_value"], 1, 100)
+            if value is None:
+                errors.append("Percentage discount must be a whole number from 1 to 100.")
+        elif data["discount_type"] == "fixed":
+            value = parse_price(data["discount_value"])
+            if value is None:
+                errors.append("Fixed discount must be between 1 and 10,00,000 with at most 2 decimals.")
+        else:
+            value = None
+            errors.append("Select a valid discount type.")
+
+        if not errors:
+            try:
+                if coupon_id:
+                    execute("UPDATE coupons SET code = ?, discount_type = ?, discount_value = ? WHERE id = ?",
+                            (data["code"], data["discount_type"], value, coupon_id))
+                    flash("Coupon updated.", "success")
+                else:
+                    execute("INSERT INTO coupons (code, discount_type, discount_value) VALUES (?, ?, ?)",
+                            (data["code"], data["discount_type"], value))
+                    flash("Coupon created.", "success")
+                return redirect(url_for("admin.coupons"))
+            except sqlite3.IntegrityError:
+                errors.append("A coupon with this code already exists.")
+        for message in errors:
+            flash(message, "danger")
+
+    return render_template("admin/coupon_form.html", data=data, coupon_id=coupon_id)
+
+
+@bp.route("/coupons/add", methods=["GET", "POST"])
+@admin_required
+def add_coupon():
+    return coupon_form()
+
+
+@bp.route("/coupons/<int:coupon_id>/edit", methods=["GET", "POST"])
+@admin_required
+def edit_coupon(coupon_id):
+    return coupon_form(coupon_id)
+
+
+@bp.post("/coupons/<int:coupon_id>/toggle")
+@admin_required
+def toggle_coupon(coupon_id):
+    if not execute("UPDATE coupons SET is_active = 1 - is_active WHERE id = ?", (coupon_id,)).rowcount:
+        abort(404)
+    flash("Coupon status changed.", "success")
+    return redirect(url_for("admin.coupons"))
 
 
 # ---------------------------------------------------------------- Orders and sales
