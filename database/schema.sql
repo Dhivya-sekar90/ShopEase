@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS product_reviews (
     order_id    INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
     rating      INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
     review_text TEXT NOT NULL CHECK (length(review_text) BETWEEN 10 AND 1000),
+    is_visible  INTEGER NOT NULL DEFAULT 1 CHECK (is_visible IN (0, 1)),
     created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     UNIQUE (user_id, product_id)
