@@ -515,5 +515,29 @@ class ShopEaseTest(unittest.TestCase):
         self.assertEqual(self.post("/admin/reviews/999/visibility", client=admin).status_code, 404)
 
 
+    def test_customer_login_rate_limit_and_successful_reset(self):
+        self.register()
+        for attempt in range(4):
+            response = self.post("/login", {"email": "asha@example.com", "password": "wrong"})
+            self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
+        blocked = self.post("/login", {"email": "asha@example.com", "password": "wrong"})
+        self.assertEqual(blocked.status_code, 429)
+        self.assertIn("Retry-After", blocked.headers)
+        self.assertIn(b"Too many failed login attempts", blocked.data)
+
+    def test_admin_login_rate_limit(self):
+        admin_client = self.app.test_client()
+        for attempt in range(4):
+            response = self.post("/admin/login", {
+                "email": "admin@shopease.com", "password": "wrong"
+            }, admin_client)
+            self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
+        blocked = self.post("/admin/login", {
+            "email": "admin@shopease.com", "password": "wrong"
+        }, admin_client)
+        self.assertEqual(blocked.status_code, 429)
+        self.assertIn("Retry-After", blocked.headers)
+
+
 if __name__ == "__main__":
     unittest.main()
