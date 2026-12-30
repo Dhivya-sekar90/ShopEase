@@ -6,6 +6,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from database.db import execute, query
 from utils.security import customer_required, login_user, safe_next
+from utils.login_limiter import clear_login_failures, login_limit_key, record_failed_login, retry_after
 from utils.validators import clean, validate_password, validate_profile, validate_registration
 
 bp = Blueprint("auth", __name__)
@@ -47,11 +48,22 @@ def login():
     email = ""
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
+        key = login_limit_key("customer", request.remote_addr)
+        remaining = retry_after(key)
+        if remaining:
+            flash(f"Too many failed login attempts. Try again in {remaining} seconds.", "danger")
+            return render_template("auth/login.html", email=email), 429, {"Retry-After": str(remaining)}
         user = query("SELECT * FROM users WHERE email = ? AND role = 'customer'", (email,), one=True)
         if user and check_password_hash(user["password_hash"], request.form.get("password", "")):
+            clear_login_failures(key)
             login_user(user)
             flash(f"Welcome back, {user['name']}!", "success")
             return redirect(safe_next(request.args.get("next"), url_for("shop.home")))
+        record_failed_login(key)
+        remaining = retry_after(key)
+        if remaining:
+            flash(f"Too many failed login attempts. Try again in {remaining} seconds.", "danger")
+            return render_template("auth/login.html", email=email), 429, {"Retry-After": str(remaining)}
         flash("Invalid email or password.", "danger")
     return render_template("auth/login.html", email=email)
 
