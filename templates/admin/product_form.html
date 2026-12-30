@@ -7,12 +7,13 @@
   <h1 class="h4 mb-3">{{ 'Edit' if product_id else 'Add' }} product</h1>
   <form method="post" class="row g-3">
     {{ csrf() }}
-    {{ field('name', 'Name', data.get('name'), attrs={'minlength': 2, 'maxlength': 100}) }}
+    {{ field('name', 'Name', data.get('name'), attrs={'minlength': 2, 'maxlength': 100}, error=errors.get('name')) }}
     <div class="col-12"><label class="form-label" for="description">Description</label>
-      <textarea class="form-control" id="description" name="description" rows="4" minlength="10" maxlength="1000" required>{{ data.get('description', '') }}</textarea></div>
-    {{ field('price', 'Price (₹)', data.get('price'), 'number', col='col-md-4', attrs={'min': 1, 'max': 1000000, 'step': '0.01'}) }}
-    {{ field('stock', 'Stock', data.get('stock'), 'number', col='col-md-4', attrs={'min': 0, 'max': 100000}) }}
-    {{ field('discount_percent', 'Discount Percentage (%)', data.get('discount_percent', 0), 'number', col='col-md-4', attrs={'min': 0, 'max': 100, 'step': 1}, required=false) }}
+      <textarea class="form-control{{ ' is-invalid' if errors.get('description') }}" id="description" name="description" rows="4" minlength="10" maxlength="1000" required>{{ data.get('description', '') }}</textarea>
+      {% if errors.get('description') %}<div class="invalid-feedback">{{ errors['description'] }}</div>{% endif %}</div>
+    {{ field('price', 'Price (₹)', data.get('price'), 'number', col='col-md-4', attrs={'min': 1, 'max': 1000000, 'step': '0.01'}, error=errors.get('price')) }}
+    {{ field('stock', 'Stock', data.get('stock'), 'number', col='col-md-4', attrs={'min': 0, 'max': 100000}, error=errors.get('stock')) }}
+    {{ field('discount_percent', 'Discount Percentage (%)', data.get('discount_percent', 0), 'number', col='col-md-4', attrs={'min': 0, 'max': 100, 'step': 1}, required=false, error=errors.get('discount_percent')) }}
     <div class="col-md-4"><label class="form-label" for="category_id">Category</label>
       <select class="form-select" id="category_id" name="category_id" required>
         {% for c in categories %}<option value="{{ c['id'] }}" {{ 'selected' if data.get('category_id')|string == c['id']|string }}>{{ c['name'] }}</option>{% endfor %}

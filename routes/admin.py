@@ -1,7 +1,12 @@
 """Administrator login, dashboard, products, stock, customers, orders and sales."""
+import csv
+import io
 import os
+import re
+import sqlite3
+from datetime import date
 
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash
 
 from database.db import execute, get_db, query
@@ -68,7 +73,21 @@ def products():
         "SELECT p.*, c.name AS category_name FROM products p "
         "JOIN categories c ON c.id = p.category_id ORDER BY p.id DESC"
     )
-    return render_template("admin/products.html", products=rows, low_stock=LOW_STOCK)
+    filters = {
+        "all": lambda p: True,
+        "active": lambda p: p["is_active"],
+        "inactive": lambda p: not p["is_active"],
+        "low": lambda p: p["is_active"] and 0 < p["stock"] <= LOW_STOCK,
+        "out": lambda p: p["is_active"] and p["stock"] == 0,
+    }
+    counts = {key: sum(1 for p in rows if keep(p)) for key, keep in filters.items()}
+    view = request.args.get("view", "all")
+    if view not in filters:
+        view = "all"
+    search = request.args.get("q", "").strip()[:80]
+    shown = [p for p in rows if filters[view](p) and search.casefold() in p["name"].casefold()]
+    return render_template("admin/products.html", products=shown, low_stock=LOW_STOCK,
+                           counts=counts, view=view, search=search)
 
 
 def image_choices():
@@ -87,6 +106,7 @@ def product_form(product_id=None):
         data = dict(row, price=f"{row['price'] / 100:.2f}")
     categories = query("SELECT * FROM categories ORDER BY name")
     images = image_choices()
+    errors = {}
 
     if request.method == "POST":
         data = clean(request.form, "name", "description", "price", "stock", "category_id", "image", "discount_percent")
@@ -96,21 +116,25 @@ def product_form(product_id=None):
         discount_percent = parse_int(data["discount_percent"] or "0", 0, 100)
         category_id = parse_int(data["category_id"], 1, 10**9)
 
-        errors = []
         if not 2 <= len(data["name"]) <= 100:
-            errors.append("Name must be 2-100 characters.")
+            errors["name"] = "Name must be 2-100 characters."
+        elif not any(c.isalpha() for c in data["name"]):
+            errors["name"] = "Name must contain letters."
+        elif query("SELECT 1 FROM products WHERE name = ? COLLATE NOCASE AND id != ?",
+                   (data["name"], product_id or 0), one=True):
+            errors["name"] = "Another product already has this name."
         if not 10 <= len(data["description"]) <= 1000:
-            errors.append("Description must be 10-1000 characters.")
+            errors["description"] = "Description must be 10-1000 characters."
         if price is None:
-            errors.append("Price must be between 1 and 10,00,000 with at most 2 decimals.")
+            errors["price"] = "Price must be between 1 and 10,00,000 with at most 2 decimals."
         if stock is None:
-            errors.append("Stock must be a whole number from 0 to 100000.")
+            errors["stock"] = "Stock must be a whole number from 0 to 100000."
         if discount_percent is None:
-            errors.append("Discount must be a whole number from 0 to 100.")
+            errors["discount_percent"] = "Discount must be a whole number from 0 to 100."
         if category_id not in {c["id"] for c in categories}:
-            errors.append("Select a valid category.")
+            errors["category_id"] = "Select a valid category."
         if data["image"] not in images:
-            errors.append("Select a valid image.")
+            errors["image"] = "Select a valid image."
 
         if not errors:
             values = (category_id, data["name"], data["description"], price, stock,
@@ -126,11 +150,11 @@ def product_form(product_id=None):
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values)
                 flash("Product added.", "success")
             return redirect(url_for("admin.products"))
-        for message in errors:
+        for message in errors.values():
             flash(message, "danger")
 
     return render_template("admin/product_form.html", data=data, categories=categories,
-                           images=images, product_id=product_id)
+                           images=images, product_id=product_id, errors=errors)
 
 
 @bp.route("/products/add", methods=["GET", "POST"])
@@ -152,7 +176,8 @@ def update_stock(product_id):
     if stock is None:
         flash("Stock must be a whole number from 0 to 100000.", "danger")
     elif execute("UPDATE products SET stock = ? WHERE id = ?", (stock, product_id)).rowcount:
-        flash("Stock updated.", "success")
+        name = query("SELECT name FROM products WHERE id = ?", (product_id,), one=True)["name"]
+        flash(f"Stock updated: {name} now has {stock}.", "success")
     else:
         abort(404)
     return redirect(url_for("admin.products"))
@@ -163,22 +188,123 @@ def update_stock(product_id):
 def toggle_product(product_id):
     if not execute("UPDATE products SET is_active = 1 - is_active WHERE id = ?", (product_id,)).rowcount:
         abort(404)
-    flash("Product status changed.", "success")
+    product = query("SELECT name, is_active FROM products WHERE id = ?", (product_id,), one=True)
+    state = "active and visible to customers" if product["is_active"] else "inactive and hidden"
+    flash(f"{product['name']} is now {state}.", "success")
     return redirect(url_for("admin.products"))
 
 
 @bp.post("/products/<int:product_id>/delete")
 @admin_required
 def delete_product(product_id):
-    if not query("SELECT 1 FROM products WHERE id = ?", (product_id,), one=True):
+    product = query("SELECT name FROM products WHERE id = ?", (product_id,), one=True)
+    if product is None:
         abort(404)
     if query("SELECT 1 FROM order_items WHERE product_id = ?", (product_id,), one=True):
         execute("UPDATE products SET is_active = 0 WHERE id = ?", (product_id,))
-        flash("This product appears in orders, so it was deactivated instead of deleted.", "warning")
+        flash(f"{product['name']} appears in orders, so it was deactivated instead of deleted.", "warning")
     else:
         execute("DELETE FROM products WHERE id = ?", (product_id,))
-        flash("Product deleted.", "success")
+        flash(f"{product['name']} was deleted.", "success")
     return redirect(url_for("admin.products"))
+
+
+
+# ---------------------------------------------------------------- Coupons
+
+@bp.route("/coupons")
+@admin_required
+def coupons():
+    rows = query("SELECT * FROM coupons ORDER BY id DESC")
+    return render_template("admin/coupons.html", coupons=rows)
+
+
+def coupon_form(coupon_id=None):
+    data = {"code": "", "discount_type": "percentage", "discount_value": "",
+            "expires_at": "", "usage_limit": ""}
+    if coupon_id:
+        row = query("SELECT * FROM coupons WHERE id = ?", (coupon_id,), one=True)
+        if row is None:
+            abort(404)
+        value = row["discount_value"]
+        display_value = (str(value) if row["discount_type"] == "percentage"
+                         else f"{value // 100}.{value % 100:02d}")
+        data = {"code": row["code"], "discount_type": row["discount_type"],
+                "discount_value": display_value, "expires_at": row["expires_at"] or "",
+                "usage_limit": str(row["usage_limit"] or "")}
+
+    if request.method == "POST":
+        data = clean(request.form, "code", "discount_type", "discount_value",
+                     "expires_at", "usage_limit")
+        data["code"] = data["code"].upper()
+        errors = []
+        if not re.fullmatch(r"[A-Z0-9_-]{3,30}", data["code"]):
+            errors.append("Coupon code must be 3-30 characters using letters, numbers, hyphens or underscores.")
+        if data["discount_type"] == "percentage":
+            value = parse_int(data["discount_value"], 1, 100)
+            if value is None:
+                errors.append("Percentage discount must be a whole number from 1 to 100.")
+        elif data["discount_type"] == "fixed":
+            value = parse_price(data["discount_value"])
+            if value is None:
+                errors.append("Fixed discount must be between 1 and 10,00,000 with at most 2 decimals.")
+        else:
+            value = None
+            errors.append("Select a valid discount type.")
+
+        expires_at = data["expires_at"] or None
+        if expires_at:
+            try:
+                date.fromisoformat(expires_at)
+            except ValueError:
+                errors.append("Enter a valid coupon expiry date.")
+        usage_limit = None
+        if data["usage_limit"]:
+            usage_limit = parse_int(data["usage_limit"], 1, 1000000)
+            if usage_limit is None:
+                errors.append("Usage limit must be a whole number from 1 to 1000000.")
+
+        if not errors:
+            try:
+                if coupon_id:
+                    execute("UPDATE coupons SET code = ?, discount_type = ?, discount_value = ?, "
+                            "expires_at = ?, usage_limit = ? WHERE id = ?",
+                            (data["code"], data["discount_type"], value, expires_at, usage_limit, coupon_id))
+                    flash("Coupon updated.", "success")
+                else:
+                    execute("INSERT INTO coupons (code, discount_type, discount_value, expires_at, usage_limit) "
+                            "VALUES (?, ?, ?, ?, ?)",
+                            (data["code"], data["discount_type"], value, expires_at, usage_limit))
+                    flash("Coupon created.", "success")
+                return redirect(url_for("admin.coupons"))
+            except sqlite3.IntegrityError:
+                errors.append("A coupon with this code already exists.")
+        for message in errors:
+            flash(message, "danger")
+
+    return render_template("admin/coupon_form.html", data=data, coupon_id=coupon_id)
+
+
+@bp.route("/coupons/add", methods=["GET", "POST"])
+@admin_required
+def add_coupon():
+    return coupon_form()
+
+
+@bp.route("/coupons/<int:coupon_id>/edit", methods=["GET", "POST"])
+@admin_required
+def edit_coupon(coupon_id):
+    return coupon_form(coupon_id)
+
+
+@bp.post("/coupons/<int:coupon_id>/toggle")
+@admin_required
+def toggle_coupon(coupon_id):
+    if not execute("UPDATE coupons SET is_active = 1 - is_active WHERE id = ?", (coupon_id,)).rowcount:
+        abort(404)
+    coupon = query("SELECT code, is_active FROM coupons WHERE id = ?", (coupon_id,), one=True)
+    flash(f"Coupon {coupon['code']} is now {'active' if coupon['is_active'] else 'inactive'}.", "success")
+    return redirect(url_for("admin.coupons"))
 
 
 # ---------------------------------------------------------------- Orders and sales
@@ -222,15 +348,25 @@ def update_status(order_id):
     db = get_db()
     with db:
         db.execute("BEGIN IMMEDIATE")
-        order = db.execute("SELECT status FROM orders WHERE id = ?", (order_id,)).fetchone()
+        order = db.execute("SELECT status, user_id FROM orders WHERE id = ?", (order_id,)).fetchone()
         if order is None:
             abort(404)
-        if new_status not in next_statuses(order["status"]):
-            flash("That status change is not allowed.", "danger")
+        seen = request.form.get("current_status")
+        if seen and seen != order["status"]:
+            flash(f"This order is already {order['status']}. Check it and try again.", "warning")
+        elif new_status not in next_statuses(order["status"]):
+            allowed = " or ".join(next_statuses(order["status"])) or "no further change"
+            flash(f"That status change is not allowed. A {order['status']} order allows {allowed}.",
+                  "danger")
         else:
             db.execute(
                 "UPDATE orders SET status = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
                 (new_status, order_id))
+            db.execute(
+                "INSERT INTO notifications (user_id, title, message, link) VALUES (?, ?, ?, ?)",
+                (order["user_id"], "Order status updated",
+                 f"Your order #{order_id} is now {new_status}.", f"/orders/{order_id}"),
+            )
             if new_status == "Delivered":
                 db.execute("UPDATE payments SET status = 'Paid' WHERE order_id = ?", (order_id,))
             elif new_status == "Cancelled":
@@ -265,3 +401,107 @@ def sales():
     )
     by_status = query("SELECT status, COUNT(*) AS n FROM orders GROUP BY status")
     return render_template("admin/sales.html", summary=summary, daily=daily, top=top, by_status=by_status)
+
+
+
+@bp.route("/sales/export")
+@admin_required
+def export_sales():
+    rows = query(
+        """SELECT o.id, o.created_at, u.name AS customer_name, u.email,
+                  o.status, o.total, o.discount, o.coupon_code
+           FROM orders o JOIN users u ON u.id = o.user_id
+           WHERE o.status != 'Cancelled'
+           ORDER BY o.id"""
+    )
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Order ID", "Date", "Customer", "Email", "Status",
+                     "Total (paise)", "Discount (paise)", "Coupon"))
+
+    def safe_cell(value):
+        value = "" if value is None else str(value)
+        if value.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return "'" + value
+        return value
+
+    for row in rows:
+        writer.writerow([safe_cell(row[key]) for key in
+                         ("id", "created_at", "customer_name", "email", "status",
+                          "total", "discount", "coupon_code")])
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=shopease-sales.csv"},
+    )
+
+
+# ---------------------------------------------------------------- Product questions
+
+@bp.route("/questions")
+@admin_required
+def questions():
+    rows = query(
+        """SELECT q.*, p.name AS product_name, u.name AS customer_name
+           FROM product_questions q
+           JOIN products p ON p.id = q.product_id
+           JOIN users u ON u.id = q.user_id
+           ORDER BY CASE WHEN q.answer = '' THEN 0 ELSE 1 END, q.created_at DESC"""
+    )
+    return render_template("admin/questions.html", questions=rows)
+
+
+@bp.post("/questions/<int:question_id>/answer")
+@admin_required
+def answer_question(question_id):
+    answer = request.form.get("answer", "").strip()
+    if not 2 <= len(answer) <= 1000:
+        flash("Answer must be 2-1000 characters.", "danger")
+    else:
+        question = query(
+            "SELECT user_id, product_id FROM product_questions WHERE id = ?",
+            (question_id,), one=True,
+        )
+        if question is None:
+            abort(404)
+        execute(
+            """UPDATE product_questions SET answer = ?,
+               answered_at = datetime('now', 'localtime') WHERE id = ?""",
+            (answer, question_id),
+        )
+        execute(
+            "INSERT INTO notifications (user_id, title, message, link) VALUES (?, ?, ?, ?)",
+            (question["user_id"], "Your product question was answered",
+             "An administrator answered your question.",
+             f"/products/{question['product_id']}#questions"),
+        )
+        flash("Answer saved.", "success")
+    return redirect(url_for("admin.questions"))
+
+
+# ---------------------------------------------------------------- Product review moderation
+
+@bp.route("/reviews")
+@admin_required
+def reviews():
+    rows = query(
+        """SELECT r.*, p.name AS product_name, u.name AS customer_name
+           FROM product_reviews r
+           JOIN products p ON p.id = r.product_id
+           JOIN users u ON u.id = r.user_id
+           ORDER BY r.is_visible ASC, r.created_at DESC, r.id DESC"""
+    )
+    return render_template("admin/reviews.html", reviews=rows)
+
+
+@bp.post("/reviews/<int:review_id>/visibility")
+@admin_required
+def toggle_review_visibility(review_id):
+    review = query("SELECT is_visible FROM product_reviews WHERE id = ?", (review_id,), one=True)
+    if review is None:
+        abort(404)
+    new_visibility = 0 if review["is_visible"] else 1
+    execute("UPDATE product_reviews SET is_visible = ? WHERE id = ?", (new_visibility, review_id))
+    flash("Review is now visible." if new_visibility else "Review has been hidden.", "success")
+    return redirect(url_for("admin.reviews"))

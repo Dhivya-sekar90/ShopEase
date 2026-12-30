@@ -41,16 +41,23 @@ def validate_registration(data, password, confirm):
 
 
 def validate_address(data):
-    errors = []
-    _length(errors, data["full_name"], "Full name", 2, 60)
+    """Return {field: message} so each problem can be shown beside its input."""
+    errors = {}
+    for field, label, low, high in (
+        ("full_name", "Full name", 2, 60), ("line1", "Address line 1", 5, 120),
+        ("line2", "Address line 2", 0, 120), ("city", "City", 2, 60), ("state", "State", 2, 60),
+    ):
+        value = data[field]
+        if not value and low:
+            errors[field] = f"{label} is required."
+        elif not low <= len(value) <= high:
+            errors[field] = f"{label} must be {low}-{high} characters."
+        elif field in ("full_name", "city", "state") and not any(c.isalpha() for c in value):
+            errors[field] = f"{label} must contain letters."
     if not PHONE_RE.match(data["phone"]):
-        errors.append("Enter a valid 10-digit mobile number.")
-    _length(errors, data["line1"], "Address line 1", 5, 120)
-    _length(errors, data["line2"], "Address line 2", 0, 120)
-    _length(errors, data["city"], "City", 2, 60)
-    _length(errors, data["state"], "State", 2, 60)
+        errors["phone"] = "Enter a valid 10-digit mobile number."
     if not PINCODE_RE.match(data["pincode"]):
-        errors.append("Enter a valid 6-digit PIN code.")
+        errors["pincode"] = "Enter a valid 6-digit PIN code."
     return errors
 
 
@@ -65,8 +72,12 @@ def parse_int(value, low, high):
 
 def parse_price(value):
     """Convert a rupee string such as '499.50' to paise, or None if invalid."""
+    value = value.strip()
+    # Plain digits only: Decimal would also accept "1e3", "1_000" and "+5".
+    if not re.fullmatch(r"[0-9]{1,7}(\.[0-9]{1,2})?", value):
+        return None
     try:
-        amount = Decimal(value.strip())
+        amount = Decimal(value)
     except InvalidOperation:
         return None
     if not amount.is_finite() or not Decimal("1") <= amount <= Decimal("1000000"):

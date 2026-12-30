@@ -2,10 +2,32 @@
 {% from "macros.html" import csrf %}
 {% block title %}Cart{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Your cart</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 mb-0">Your cart</h1>
+  {% if items %}
+  <form method="post" action="{{ url_for('cart.clear') }}" data-confirm="Remove every item from your cart?">
+    {{ csrf() }}<button class="btn btn-outline-danger btn-sm">Clear cart</button>
+  </form>
+  {% endif %}
+</div>
 {% if not items %}
-<div class="empty">Your cart is empty. <a href="{{ url_for('shop.products') }}">Start shopping</a></div>
+<div class="empty">
+  <h2 class="h5">Your cart is empty</h2>
+  <p class="text-muted">Add a product and it will appear here.</p>
+  <div class="d-flex flex-wrap justify-content-center gap-2">
+    <a class="btn btn-brand" href="{{ url_for('shop.products') }}">Start shopping</a>
+    <a class="btn btn-outline-brand" href="{{ url_for('wishlist.view_wishlist') }}">View wishlist</a>
+  </div>
+</div>
 {% else %}
+{% if unavailable_count %}
+<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <span>{{ unavailable_count }} item(s) can no longer be bought and are not counted in the total.</span>
+  <form method="post" action="{{ url_for('cart.remove_unavailable') }}">
+    {{ csrf() }}<button class="btn btn-sm btn-outline-dark">Remove unavailable items</button>
+  </form>
+</div>
+{% endif %}
 <div class="row g-4">
   <div class="col-lg-8">
     {% for i in items %}

@@ -115,6 +115,21 @@ class ShopEaseTest(unittest.TestCase):
         self.post("/wishlist/remove/2")
         self.assertIn(b"wishlist is empty", self.client.get("/wishlist/").data)
 
+    def test_wishlist_item_can_move_to_cart_and_respects_stock(self):
+        self.register()
+        self.login()
+        self.post("/wishlist/add/2")
+        moved = self.post("/wishlist/move-to-cart/2")
+        self.assertIn(b"moved to your cart", moved.data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items WHERE product_id=2")[0], 1)
+        self.assertIsNone(self.row("SELECT 1 FROM wishlist WHERE product_id=2"))
+        self.post("/wishlist/add/2")
+        self.post("/cart/update/2", {"quantity": "10"})
+        blocked = self.post("/wishlist/move-to-cart/2")
+        self.assertIn(b"at most", blocked.data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items WHERE product_id=2")[0], 10)
+        self.assertIsNotNone(self.row("SELECT 1 FROM wishlist WHERE product_id=2"))
+
     def test_checkout_history_tracking(self):
         page = self.order()
         self.assertIn(b"Your order is placed", page.data)
@@ -124,6 +139,23 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIsNone(self.row("SELECT 1 FROM cart_items"))
         self.assertIn(b"Track order", self.client.get("/orders").data)
         self.assertIn(b"Out for Delivery", self.client.get("/orders/1").data)
+
+
+    def test_customer_can_download_only_their_own_order_invoice(self):
+        self.order(quantity=1)
+        response = self.client.get("/orders/1/invoice")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.content_type)
+        self.assertIn('attachment; filename="shopease-invoice-1.html"',
+                      response.headers["Content-Disposition"])
+        self.assertIn(b"ShopEase - Order Invoice", response.data)
+        self.assertIn(b"Asha Kumar", response.data)
+        self.assertIn(b"Wireless Headphones", response.data)
+
+        other = self.app.test_client()
+        self.register("other@example.com", other)
+        self.login("other@example.com", other)
+        self.assertEqual(other.get("/orders/1/invoice").status_code, 404)
 
     def test_checkout_validation_and_stale_total(self):
         self.register()
@@ -155,10 +187,168 @@ class ShopEaseTest(unittest.TestCase):
         for text in (b"Price must", b"Stock must", b"valid image"):
             self.assertIn(text, bad.data)
 
+
+    def test_admin_coupon_management(self):
+        admin = self.admin()
+        self.assertEqual(admin.get("/admin/coupons").status_code, 200)
+        fixed = {"code": "SAVE25", "discount_type": "fixed", "discount_value": "25.50"}
+        self.assertIn(b"Coupon created", self.post("/admin/coupons/add", fixed, admin).data)
+        coupon = self.row("SELECT * FROM coupons WHERE code='SAVE25'")
+        self.assertEqual(coupon["discount_value"], 2550)
+        self.assertEqual(coupon["discount_type"], "fixed")
+
+        duplicate = self.post("/admin/coupons/add",
+                              {"code": "save25", "discount_type": "percentage", "discount_value": "10"},
+                              admin)
+        self.assertIn(b"already exists", duplicate.data)
+        invalid = self.post("/admin/coupons/add",
+                            {"code": "BAD CODE", "discount_type": "percentage", "discount_value": "101"},
+                            admin)
+        self.assertIn(b"Coupon code must", invalid.data)
+        self.assertIn(b"Percentage discount must", invalid.data)
+
+        self.post(f"/admin/coupons/{coupon['id']}/edit",
+                  {"code": "SAVE10", "discount_type": "percentage", "discount_value": "10"}, admin)
+        updated = self.row("SELECT * FROM coupons WHERE id=?", (coupon["id"],))
+        self.assertEqual(updated["code"], "SAVE10")
+        self.assertEqual(updated["discount_value"], 10)
+        self.post(f"/admin/coupons/{coupon['id']}/toggle", client=admin)
+        self.assertEqual(self.row("SELECT is_active FROM coupons WHERE id=?", (coupon["id"],))[0], 0)
+
+
+    def test_coupon_checkout_applies_discount_to_order_and_payment(self):
+        admin = self.admin()
+        self.post("/admin/coupons/add",
+                  {"code": "TAKE10", "discount_type": "percentage", "discount_value": "10"}, admin)
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        applied = self.post("/checkout/coupon/apply", {"coupon_code": "take10"})
+        self.assertIn(b"Coupon TAKE10 applied", applied.data)
+        subtotal = self.row("SELECT price FROM products WHERE id=1")["price"]
+        discount = (subtotal * 10 + 50) // 100
+        total = subtotal - discount
+        placed = self.post("/checkout", {**ADDRESS, "expected_total": str(total)})
+        self.assertIn(b"Your order is placed", placed.data)
+        order = self.row("SELECT total, coupon_code, discount FROM orders")
+        self.assertEqual(order["total"], total)
+        self.assertEqual(order["coupon_code"], "TAKE10")
+        self.assertEqual(order["discount"], discount)
+        self.assertEqual(self.row("SELECT amount FROM payments")[0], total)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("coupon_code", session)
+
+    def test_coupon_checkout_rejects_invalid_and_tampered_total(self):
+        admin = self.admin()
+        self.post("/admin/coupons/add",
+                  {"code": "FLAT50", "discount_type": "fixed", "discount_value": "50.00"}, admin)
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        invalid = self.post("/checkout/coupon/apply", {"coupon_code": "NOPE"})
+        self.assertIn(b"invalid or inactive", invalid.data)
+        self.post("/checkout/coupon/apply", {"coupon_code": "FLAT50"})
+        tampered = self.post("/checkout", {**ADDRESS, "expected_total": "1"})
+        self.assertIn(b"changed", tampered.data)
+        self.assertIsNone(self.row("SELECT 1 FROM orders"))
+
+    def test_coupon_discount_is_capped_at_cart_subtotal(self):
+        from routes.orders import coupon_discount
+        with self.app.app_context():
+            self.post("/admin/coupons/add",
+                      {"code": "BIGSAVE", "discount_type": "fixed", "discount_value": "99999.00"},
+                      self.admin())
+            coupon, discount = coupon_discount("BIGSAVE", 1200)
+        self.assertEqual(discount, 1200)
+
+    def test_coupon_expiry_and_usage_limit(self):
+        from datetime import date, timedelta
+
+        admin = self.admin()
+        expired = (date.today() - timedelta(days=1)).isoformat()
+        future = (date.today() + timedelta(days=30)).isoformat()
+        invalid = self.post("/admin/coupons/add",
+                            {"code": "BADLIMIT", "discount_type": "percentage",
+                             "discount_value": "10", "usage_limit": "0"}, admin)
+        self.assertIn(b"Usage limit must", invalid.data)
+
+        self.post("/admin/coupons/add",
+                  {"code": "OLDDEAL", "discount_type": "percentage",
+                   "discount_value": "10", "expires_at": expired}, admin)
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        rejected = self.post("/checkout/coupon/apply", {"coupon_code": "OLDDEAL"})
+        self.assertIn(b"expired", rejected.data)
+        self.assertEqual(self.row("SELECT usage_count FROM coupons WHERE code='OLDDEAL'")[0], 0)
+
+        self.post("/admin/coupons/add",
+                  {"code": "ONCEONLY", "discount_type": "percentage",
+                   "discount_value": "10", "expires_at": future, "usage_limit": "1"}, admin)
+        self.post("/checkout/coupon/apply", {"coupon_code": "ONCEONLY"})
+        subtotal = self.row("SELECT price FROM products WHERE id=1")[0]
+        total = subtotal - (subtotal * 10 + 50) // 100
+        placed = self.post("/checkout", {**ADDRESS, "expected_total": str(total)})
+        self.assertIn(b"Your order is placed", placed.data)
+        self.assertEqual(self.row("SELECT usage_count FROM coupons WHERE code='ONCEONLY'")[0], 1)
+
+        other = self.app.test_client()
+        self.register("second@example.com", other)
+        self.login("second@example.com", other)
+        self.post("/cart/add/1", {"quantity": "1"}, other)
+        unavailable = self.post("/checkout/coupon/apply", {"coupon_code": "ONCEONLY"}, other)
+        self.assertIn(b"usage limit", unavailable.data.lower())
+        self.assertEqual(self.row("SELECT usage_count FROM coupons WHERE code='ONCEONLY'")[0], 1)
+
+    def test_verified_customer_can_create_and_edit_product_review(self):
+        self.order(quantity=1, product=1)
+        admin = self.admin()
+        for status in ("Confirmed", "Shipped", "Out for Delivery", "Delivered"):
+            self.post("/admin/orders/1/status", {"status": status}, admin)
+
+        page = self.client.get("/products/1")
+        self.assertIn(b"Customer reviews", page.data)
+        self.assertIn(b"Write a review", page.data)
+        first = self.post("/products/1/reviews", {"rating": "5", "review_text": "Excellent quality and fast delivery."})
+        self.assertIn(b"review has been saved", first.data)
+        review = self.row("SELECT rating, review_text, order_id FROM product_reviews")
+        self.assertEqual(review["rating"], 5)
+        self.assertEqual(review["order_id"], 1)
+
+        updated = self.post("/products/1/reviews", {"rating": "4", "review_text": "Good quality and useful product."})
+        self.assertIn(b"review has been saved", updated.data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM product_reviews")[0], 1)
+        self.assertEqual(self.row("SELECT rating FROM product_reviews")[0], 4)
+        product_page = self.client.get("/products/1")
+        self.assertIn(b"4.0", product_page.data)
+        self.assertIn(b"Good quality and useful product.", product_page.data)
+
+    def test_product_review_requires_delivered_purchase_and_valid_input(self):
+        self.register()
+        self.login()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": str(self.row("SELECT price FROM products WHERE id=1")[0])})
+        blocked = self.post("/products/1/reviews", {"rating": "5", "review_text": "This should not be accepted."})
+        self.assertIn(b"delivered purchase", blocked.data)
+        self.assertIsNone(self.row("SELECT 1 FROM product_reviews"))
+
+        admin = self.admin()
+        for status in ("Confirmed", "Shipped", "Out for Delivery", "Delivered"):
+            self.post("/admin/orders/1/status", {"status": status}, admin)
+        invalid = self.post("/products/1/reviews", {"rating": "9", "review_text": "Short"})
+        self.assertIn(b"Choose a rating", invalid.data)
+        self.assertIn(b"10-1000 characters", invalid.data)
+        self.assertIsNone(self.row("SELECT 1 FROM product_reviews"))
+
+    def test_product_review_requires_customer_login(self):
+        response = self.post("/products/1/reviews", {"rating": "5", "review_text": "Great product indeed."}, follow=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers["Location"])
+
     def test_admin_orders_sales_and_delivery(self):
         self.order()
         admin = self.admin()
-        for url in ("/admin/", "/admin/customers", "/admin/orders", "/admin/orders/1", "/admin/sales"):
+        for url in ("/admin/", "/admin/customers", "/admin/orders", "/admin/orders/1", "/admin/coupons", "/admin/sales"):
             self.assertEqual(admin.get(url).status_code, 200, url)
         self.assertIn(b"not allowed",
                       self.post("/admin/orders/1/status", {"status": "Delivered"}, admin).data)
@@ -177,11 +367,70 @@ class ShopEaseTest(unittest.TestCase):
         self.post("/admin/orders/1/status", {"status": "Cancelled"}, admin)
         self.assertEqual(self.row("SELECT stock FROM products WHERE id=1")[0], 25)
 
+    def test_customer_can_ask_question_and_admin_can_answer(self):
+        self.register()
+        self.login()
+        question = self.post("/products/1/questions", {"question": "Does this product come with a warranty?"})
+        self.assertIn(b"Question submitted", question.data)
+        saved = self.row("SELECT * FROM product_questions")
+        self.assertEqual(saved["question"], "Does this product come with a warranty?")
+        self.assertEqual(self.client.get("/products/1").status_code, 200)
+
+        admin = self.admin()
+        self.assertEqual(admin.get("/admin/questions").status_code, 200)
+        answer = self.post(f"/admin/questions/{saved['id']}/answer",
+                           {"answer": "Yes, it includes a one year warranty."}, admin)
+        self.assertIn(b"Answer saved", answer.data)
+        self.assertIn(b"one year warranty", self.client.get("/products/1").data)
+
+    def test_product_question_validation_and_login(self):
+        self.register()
+        self.login()
+        response = self.post("/products/1/questions", {"question": "Short"})
+        self.assertIn(b"10-500 characters", response.data)
+        self.assertIsNone(self.row("SELECT 1 FROM product_questions"))
+        guest = self.app.test_client()
+        response = self.post("/products/1/questions",
+                             {"question": "Can you share more product details?"},
+                             guest, follow=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers["Location"])
+
+
+    def test_order_status_creates_customer_notification(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        self.post("/admin/orders/1/status", {"status": "Confirmed"}, admin)
+        notice = self.row("SELECT * FROM notifications WHERE user_id = 2")
+        self.assertEqual(notice["title"], "Order status updated")
+        self.assertIn("Confirmed", notice["message"])
+        page = self.client.get("/notifications")
+        self.assertIn(b"Notifications", page.data)
+        self.assertIn(b"Confirmed", page.data)
+        self.assertIn(b"1 unread", page.data)
+        self.post(f"/notifications/{notice['id']}/read")
+        self.assertEqual(self.row("SELECT is_read FROM notifications WHERE id=?", (notice["id"],))[0], 1)
+
+    def test_question_answer_creates_notification_and_read_all_is_private(self):
+        self.register()
+        self.login()
+        self.post("/products/1/questions", {"question": "Does this product include a warranty?"})
+        question = self.row("SELECT id FROM product_questions")
+        admin = self.admin()
+        self.post(f"/admin/questions/{question['id']}/answer",
+                  {"answer": "Yes, it includes a one year warranty."}, admin)
+        notice = self.row("SELECT * FROM notifications")
+        self.assertIn("question was answered", notice["title"])
+        other = self.app.test_client()
+        self.assertEqual(other.get("/notifications").status_code, 302)
+        self.post("/notifications/read-all")
+        self.assertEqual(self.row("SELECT is_read FROM notifications")[0], 1)
+
     # ---- access control
     def test_access_restrictions(self):
         self.order()
         admin_urls = ("/admin/", "/admin/products", "/admin/products/add", "/admin/orders",
-                      "/admin/orders/1", "/admin/customers", "/admin/sales")
+                      "/admin/orders/1", "/admin/customers", "/admin/coupons", "/admin/sales")
         for url in admin_urls:
             self.assertEqual(self.client.get(url).status_code, 403, url)
             self.assertEqual(self.app.test_client().get(url).status_code, 302, url)
@@ -201,12 +450,69 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"Invalid administrator", self.post(
             "/admin/login", {"email": "asha@example.com", "password": "Secret123"}, fresh).data)
 
+
+    def test_admin_can_export_sales_csv_and_customers_cannot(self):
+        self.order(quantity=1)
+        guest_response = self.client.get("/admin/sales/export")
+        self.assertEqual(guest_response.status_code, 403)
+
+        response = self.admin().get("/admin/sales/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("attachment; filename=shopease-sales.csv",
+                      response.headers["Content-Disposition"])
+        lines = response.get_data(as_text=True).splitlines()
+        self.assertEqual(lines[0],
+                         "Order ID,Date,Customer,Email,Status,Total (paise),Discount (paise),Coupon")
+        self.assertIn("asha@example.com", lines[1])
+        self.assertIn("Pending", lines[1])
+
     def test_csrf_and_open_redirect(self):
         self.register()
         self.assertEqual(self.client.post("/login", data={}).status_code, 400)
         response = self.post("/login?next=//evil.example", {"email": "asha@example.com",
                                                           "password": "Secret123"}, follow=False)
         self.assertEqual(response.headers["Location"], "/")
+
+
+    def test_admin_can_hide_and_restore_product_reviews(self):
+        self.order(quantity=1, product=1)
+        admin = self.admin()
+        for status in ("Confirmed", "Shipped", "Out for Delivery", "Delivered"):
+            self.post("/admin/orders/1/status", {"status": status}, admin)
+        self.post("/products/1/reviews", {
+            "rating": "5", "review_text": "A review used to verify moderation."
+        })
+        review = self.row("SELECT id, is_visible FROM product_reviews")
+        self.assertEqual(review["is_visible"], 1)
+
+        listing = admin.get("/admin/reviews")
+        self.assertEqual(listing.status_code, 200)
+        self.assertIn(b"A review used to verify moderation.", listing.data)
+        hidden = self.post(f"/admin/reviews/{review['id']}/visibility", client=admin)
+        self.assertIn(b"hidden", hidden.data.lower())
+        self.assertEqual(self.row(
+            "SELECT is_visible FROM product_reviews WHERE id=?", (review["id"],)
+        )[0], 0)
+        hidden_page = self.client.get("/products/1").data
+        self.assertIn(b"No reviews yet. Be the first verified customer", hidden_page)
+
+        restored = self.post(f"/admin/reviews/{review['id']}/visibility", client=admin)
+        self.assertIn(b"visible", restored.data.lower())
+        self.assertEqual(self.row(
+            "SELECT is_visible FROM product_reviews WHERE id=?", (review["id"],)
+        )[0], 1)
+        self.assertIn(b"A review used to verify moderation.", self.client.get("/products/1").data)
+
+    def test_review_moderation_requires_admin_and_existing_review(self):
+        self.register()
+        self.login()
+        self.assertEqual(self.client.get("/admin/reviews").status_code, 403)
+        self.assertEqual(self.post("/admin/reviews/999/visibility").status_code, 403)
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/admin/reviews").status_code, 302)
+        admin = self.admin()
+        self.assertEqual(self.post("/admin/reviews/999/visibility", client=admin).status_code, 404)
 
 
 if __name__ == "__main__":

@@ -1,16 +1,17 @@
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 
-{% macro field(name, label, value='', type='text', required=true, col='col-12', attrs={}) %}
+{% macro field(name, label, value='', type='text', required=true, col='col-12', attrs={}, error=none) %}
 <div class="{{ col }}">
   <label class="form-label" for="{{ name }}">{{ label }}</label>
-  <input class="form-control" id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value or '' }}"
-         {% if required %}required{% endif %}{{ attrs|xmlattr }}>
+  <input class="form-control{{ ' is-invalid' if error }}" id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value or '' }}"
+         {% if required %}required{% endif %}{% if error %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}{{ attrs|xmlattr }}>
+  {% if error %}<div class="invalid-feedback" id="{{ name }}-error">{{ error }}</div>{% endif %}
 </div>
 {% endmacro %}
 
 {% macro status_badge(status) %}<span class="badge text-bg-{{ STATUS_COLOURS[status] }}">{{ status }}</span>{% endmacro %}
 
-{% macro product_card(p, wishlist_ids) %}
+{% macro product_card(p, wishlist_ids, show_move=false) %}
 <div class="col-12 col-sm-6 col-lg-3">
   <div class="card product-card h-100">
     <a href="{{ url_for('shop.product_detail', product_id=p['id']) }}">
@@ -42,6 +43,12 @@
             {{ 'Out of stock' if p['stock'] == 0 else 'Add to cart' }}
           </button>
         </form>
+        {% if show_move %}
+        <form method="post" action="{{ url_for('wishlist.move_to_cart', product_id=p['id']) }}">
+          {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn btn-outline-primary btn-sm" {% if p['stock'] == 0 %}disabled{% endif %}>Move to cart</button>
+        </form>
+        {% endif %}
         {% set wished = p['id'] in wishlist_ids %}
         <form method="post" action="{{ url_for('wishlist.remove' if wished else 'wishlist.add', product_id=p['id']) }}">
           {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">

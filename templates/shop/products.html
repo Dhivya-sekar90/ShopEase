@@ -19,12 +19,13 @@
   {% endif %}
   <div class="d-flex align-items-center gap-2">
     <label for="sort" class="form-label mb-0">Sort by:</label>
-    <select name="sort" id="sort" class="form-select w-auto" onchange="this.form.submit()">
+    <select name="sort" id="sort" class="form-select w-auto">
       <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest First</option>
       <option value="price_low" {{ 'selected' if sort == 'price_low' }}>Price: Low to High</option>
       <option value="price_high" {{ 'selected' if sort == 'price_high' }}>Price: High to Low</option>
       <option value="name" {{ 'selected' if sort == 'name' }}>Name: A to Z</option>
     </select>
+    <button class="btn btn-outline-brand" type="submit">Sort</button>
   </div>
 </form>
 

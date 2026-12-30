@@ -7,4 +7,5 @@
 <p class="text-muted">Placed {{ order['created_at'][:16] }} &middot; Last updated {{ order['updated_at'][:16] }}</p>
 <div class="card mb-4"><div class="card-body">{{ tracker(order['status']) }}</div></div>
 {{ order_summary(order, items) }}
+<div class="mt-3"><a class="btn btn-outline-brand" href="{{ url_for('orders.invoice', order_id=order['id']) }}">Download invoice</a></div>
 {% endblock %}

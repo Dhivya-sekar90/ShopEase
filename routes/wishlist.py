@@ -2,6 +2,7 @@
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from database.db import execute, query
+from routes.cart import add_to_cart, limit_message
 from utils.security import customer_required, safe_next
 
 bp = Blueprint("wishlist", __name__, url_prefix="/wishlist")
@@ -36,3 +37,32 @@ def remove(product_id):
     execute("DELETE FROM wishlist WHERE user_id = ? AND product_id = ?", (g.user["id"], product_id))
     flash("Removed from your wishlist.", "info")
     return redirect(safe_next(request.form.get("next"), url_for("wishlist.view_wishlist")))
+
+
+@bp.post("/move-to-cart/<int:product_id>")
+@customer_required
+def move_to_cart(product_id):
+    back = safe_next(request.form.get("next"), url_for("wishlist.view_wishlist"))
+    item = query(
+        "SELECT p.id, p.name, p.stock, p.is_active FROM wishlist w "
+        "JOIN products p ON p.id = w.product_id "
+        "WHERE w.user_id = ? AND p.id = ?",
+        (g.user["id"], product_id),
+        one=True,
+    )
+    if item is None:
+        abort(404)
+    if not item["is_active"]:
+        flash("This product is no longer available.", "warning")
+        return redirect(back)
+    if item["stock"] < 1:
+        flash("This product is out of stock and remains in your wishlist.", "warning")
+        return redirect(back)
+
+    added, product = add_to_cart(g.user["id"], product_id, 1)
+    if not added:
+        flash(limit_message(product) if product else "This product is no longer available.", "warning")
+        return redirect(back)
+    execute("DELETE FROM wishlist WHERE user_id = ? AND product_id = ?", (g.user["id"], product_id))
+    flash(f"{item['name']} moved to your cart.", "success")
+    return redirect(back)

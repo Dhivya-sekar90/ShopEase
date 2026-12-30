@@ -9,26 +9,29 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body class="d-flex flex-column min-vh-100">
+<a class="visually-hidden-focusable skip-link" href="#main-content">Skip to main content</a>
 <div class="notice"><div class="container">Cash on Delivery on all orders</div></div>
-<nav class="navbar navbar-expand-xl navbar-light brand-nav sticky-top">
+<nav class="navbar navbar-expand-xl navbar-light brand-nav sticky-top" aria-label="Main">
   <div class="container">
     <a class="navbar-brand fw-bold" href="{{ url_for('admin.dashboard' if is_admin else 'shop.home') }}">
       Shop<span class="accent">Ease</span>{% if is_admin %} <span class="badge text-bg-dark">Admin</span>{% endif %}
     </a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-label="Toggle navigation">
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
       <span class="navbar-toggler-icon"></span>
     </button>
     <div class="collapse navbar-collapse" id="mainNav">
       {% if is_admin %}
       <ul class="navbar-nav me-auto">
-        {% for endpoint, label in [('admin.dashboard','Dashboard'), ('admin.products','Products'), ('admin.orders','Orders'), ('admin.customers','Customers'), ('admin.sales','Sales')] %}
-        <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == endpoint }}" href="{{ url_for(endpoint) }}">{{ label }}</a></li>
+        {% for endpoint, label in [('admin.dashboard','Dashboard'), ('admin.products','Products'), ('admin.orders','Orders'), ('admin.customers','Customers'), ('admin.coupons','Coupons'), ('admin.reviews','Reviews'), ('admin.sales','Sales')] %}
+        <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == endpoint }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %} href="{{ url_for(endpoint) }}">{{ label }}</a></li>
         {% endfor %}
       </ul>
       {% else %}
       <ul class="navbar-nav me-3">
         <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.home') }}">Home</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.products') }}">Products</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('compare.view') }}">Compare</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.recently_viewed') }}">Recently viewed</a></li>
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Categories</a>
           <ul class="dropdown-menu">
@@ -49,6 +52,9 @@
         <li class="nav-item"><a class="nav-link" href="{{ url_for('wishlist.view_wishlist') }}">Wishlist <span class="badge rounded-pill text-bg-secondary">{{ wishlist_ids|length }}</span></a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('cart.view_cart') }}">Cart <span class="badge rounded-pill badge-accent">{{ cart_count }}</span></a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('orders.history') }}">My Orders</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('notifications.inbox') }}">Notifications
+          {% if notification_unread_count %}<span class="badge rounded-pill text-bg-danger">{{ notification_unread_count }}</span>{% endif %}
+        </a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.profile') }}">Profile</a></li>
         {% else %}
         <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Login</a></li>
@@ -67,9 +73,9 @@
   </div>
 </nav>
 
-<main class="container py-4 flex-grow-1">
+<main id="main-content" tabindex="-1" class="container py-4 flex-grow-1">
   {% for category, message in get_flashed_messages(with_categories=true) %}
-  <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+  <div class="alert alert-{{ category }} alert-dismissible fade show" role="{{ 'alert' if category in ('danger', 'warning') else 'status' }}">
     {{ message }}
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
   </div>

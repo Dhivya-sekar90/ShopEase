@@ -19,12 +19,18 @@ class DatabaseIdConverter(IntegerConverter):
 
     def __init__(self, url_map, *args, **kwargs):
         kwargs.setdefault("max", 2**63 - 1)
+
         super().__init__(*args, **kwargs)
+
+        super().__init__(url_map, *args, **kwargs)
+
 
 
 def create_app(overrides=None):
-    app = Flask(__name__)
+
     app.url_map.converters["int"] = DatabaseIdConverter
+    app.url_map.converters["int"] = DatabaseIdConverter  # before routes are registered
+
     app.config.from_object(Config)
 
     if overrides:
@@ -39,11 +45,18 @@ def create_app(overrides=None):
     def inject_notification_count():
         count = 0
 
+
         if g.user and g.user["role"] == "customer":
             row = query(
                 "SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0",
                 (g.user["id"],),
                 one=True,
+            )
+            count = row["tota
+        if g.user and g.user["role"] == "customer":
+            row = query(
+                "SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0",
+                (g.user["id"],), one=True,
             )
             count = row["total"]
 
