@@ -360,6 +360,46 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"deactivated instead",
                       self.post("/admin/products/1/delete", client=admin).data)
 
+
+    def test_customer_can_cancel_own_pending_order_and_restore_stock(self):
+        self.order(quantity=2)
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id=1")[0], 23)
+        response = self.post("/orders/1/cancel")
+        self.assertIn(b"cancelled successfully", response.data)
+        self.assertEqual(self.row("SELECT status FROM orders WHERE id=1")[0], "Cancelled")
+        self.assertEqual(self.row("SELECT status FROM payments WHERE order_id=1")[0], "Cancelled")
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id=1")[0], 25)
+        notice = self.row("SELECT title, message FROM notifications WHERE user_id=2")
+        self.assertEqual(notice["title"], "Order cancelled")
+        self.assertIn("order #1", notice["message"].lower())
+
+    def test_customer_cannot_cancel_another_customers_order(self):
+        self.order(quantity=1)
+        other = self.app.test_client()
+        self.register("other@example.com", other)
+        self.login("other@example.com", other)
+        response = self.post("/orders/1/cancel", client=other, follow=False)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.row("SELECT status FROM orders WHERE id=1")[0], "Pending")
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id=1")[0], 24)
+
+    def test_customer_cannot_cancel_shipped_or_delivered_order(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        self.post("/admin/orders/1/status", {"status": "Confirmed"}, admin)
+        self.post("/admin/orders/1/status", {"status": "Shipped"}, admin)
+        response = self.post("/orders/1/cancel")
+        self.assertIn(b"can no longer be cancelled", response.data)
+        self.assertEqual(self.row("SELECT status FROM orders WHERE id=1")[0], "Shipped")
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id=1")[0], 24)
+
+    def test_customer_cancel_route_requires_login(self):
+        self.order(quantity=1)
+        guest = self.app.test_client()
+        response = self.post("/orders/1/cancel", client=guest, follow=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers["Location"])
+
     def test_cancel_restores_stock(self):
         self.order()
         admin = self.admin()
