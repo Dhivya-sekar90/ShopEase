@@ -78,3 +78,130 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   outline: 3px solid var(--accent); outline-offset: 2px;
 }
 .skip-link:focus { position: absolute; top: .5rem; left: .5rem; z-index: 1100; background: #fff; padding: .5rem 1rem; }
+
+/* Homepage hero redesign */
+
+.home-hero {
+    background: #f0eee7;
+    border: 1px solid var(--line);
+    padding: clamp(1.5rem, 4vw, 3.5rem);
+    margin-bottom: 2.5rem;
+}
+
+.hero-eyebrow,
+.section-eyebrow {
+    color: var(--accent);
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    margin-bottom: 1rem;
+}
+
+.hero-title {
+    color: var(--brand-dark);
+    font-size: clamp(2.4rem, 5vw, 4.4rem);
+    line-height: 1.05;
+    margin-bottom: 1.25rem;
+}
+
+.hero-title span {
+    color: var(--brand);
+}
+
+.hero-description {
+    max-width: 34rem;
+    color: #5f625c;
+    font-size: 1.05rem;
+    line-height: 1.7;
+    margin-bottom: 1.5rem;
+}
+
+.hero-button {
+    padding: .8rem 1.4rem;
+}
+
+.hero-small-text {
+    color: #686860;
+    font-size: .85rem;
+}
+
+.hero-side {
+    background: #fff;
+    border-left: 4px solid var(--accent);
+    padding: 2rem;
+    min-height: 260px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.hero-side-label {
+    color: var(--accent);
+    font-size: .68rem;
+    letter-spacing: .12em;
+    font-weight: 700;
+}
+
+.hero-side h2 {
+    color: var(--brand-dark);
+    font-size: 1.8rem;
+    margin: 1rem 0 .75rem;
+}
+
+.hero-side p {
+    color: #666;
+    line-height: 1.65;
+}
+
+.hero-side-bottom {
+    border-top: 1px solid var(--line);
+    margin-top: 1rem;
+    padding-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .5rem;
+    font-size: .8rem;
+    color: var(--brand);
+}
+
+.home-section-title {
+    color: var(--brand-dark);
+    font-size: 1.5rem;
+}
+
+.home-categories {
+    margin-bottom: 2.5rem;
+}
+
+.home-categories .category-links {
+    gap: .6rem;
+}
+
+.home-categories .category-links a {
+    display: inline-block;
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: .55rem .9rem;
+    color: var(--brand);
+    text-decoration: none;
+    transition: border-color .15s ease;
+}
+
+.home-categories .category-links a:hover {
+    border-color: var(--brand);
+}
+
+.home-featured {
+    margin-top: 2rem;
+}
+
+@media (max-width: 767.98px) {
+    .hero-side {
+        min-height: 0;
+    }
+
+    .hero-side-bottom {
+        flex-direction: column;
+    }
+}
