@@ -12,6 +12,7 @@ from werkzeug.security import check_password_hash
 from database.db import execute, get_db, query
 from utils.helpers import ORDER_FLOW, next_statuses
 from utils.security import admin_required, login_user
+from utils.login_limiter import clear_login_failures, login_limit_key, record_failed_login, retry_after
 from utils.validators import clean, parse_int, parse_price
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -25,10 +26,21 @@ def login():
         return redirect(url_for("admin.dashboard"))
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
+        key = login_limit_key("admin", request.remote_addr)
+        remaining = retry_after(key)
+        if remaining:
+            flash(f"Too many failed login attempts. Try again in {remaining} seconds.", "danger")
+            return render_template("admin/login.html"), 429, {"Retry-After": str(remaining)}
         user = query("SELECT * FROM users WHERE email = ? AND role = 'admin'", (email,), one=True)
         if user and check_password_hash(user["password_hash"], request.form.get("password", "")):
+            clear_login_failures(key)
             login_user(user)
             return redirect(url_for("admin.dashboard"))
+        record_failed_login(key)
+        remaining = retry_after(key)
+        if remaining:
+            flash(f"Too many failed login attempts. Try again in {remaining} seconds.", "danger")
+            return render_template("admin/login.html"), 429, {"Retry-After": str(remaining)}
         flash("Invalid administrator credentials.", "danger")
     return render_template("admin/login.html")
 
