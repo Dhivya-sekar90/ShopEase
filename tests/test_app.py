@@ -525,6 +525,26 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("Retry-After", blocked.headers)
         self.assertIn(b"Too many failed login attempts", blocked.data)
 
+    def test_successful_customer_login_clears_failed_attempts(self):
+        self.register()
+        for _ in range(3):
+            self.post("/login", {"email": "asha@example.com", "password": "wrong"})
+        self.assertEqual(self.row("SELECT attempts FROM login_attempts")[0], 3)
+        success = self.post("/login", {"email": "asha@example.com", "password": "Secret123"})
+        self.assertIn(b"Welcome back", success.data)
+        self.assertIsNone(self.row("SELECT 1 FROM login_attempts"))
+
+    def test_login_rate_limit_window_expires(self):
+        from utils.login_limiter import login_limit_key, record_failed_login, retry_after
+        with self.app.app_context():
+            key = login_limit_key("customer", "127.0.0.1")
+            for _ in range(5):
+                record_failed_login(key, now=1000)
+            self.assertGreater(retry_after(key, now=1001), 0)
+            self.assertEqual(retry_after(key, now=1000 + 15 * 60 + 1), 0)
+            record_failed_login(key, now=1000 + 15 * 60 + 1)
+            self.assertEqual(self.row("SELECT attempts FROM login_attempts")[0], 1)
+
     def test_admin_login_rate_limit(self):
         admin_client = self.app.test_client()
         for attempt in range(4):
