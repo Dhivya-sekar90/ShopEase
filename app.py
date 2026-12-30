@@ -1,4 +1,4 @@
-
+﻿
 """ShopEase - E-Commerce Management System (application entry point)."""
 import os
 
@@ -19,7 +19,7 @@ class DatabaseIdConverter(IntegerConverter):
 
     def __init__(self, url_map, *args, **kwargs):
         kwargs.setdefault("max", 2**63 - 1)
-        super().__init__(*args, **kwargs)
+        super().__init__(url_map, *args, **kwargs)
 
 
 def create_app(overrides=None):
@@ -72,3 +72,4 @@ if __name__ == "__main__":
         port=int(os.environ.get("PORT", 5000)),
         debug=os.environ.get("FLASK_DEBUG") == "1",
     )
+
