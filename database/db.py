@@ -76,6 +76,15 @@ def init_db():
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_checkout_token "
                "ON orders(user_id, checkout_token)")
 
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            key TEXT PRIMARY KEY,
+            attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+            window_started REAL NOT NULL,
+            blocked_until REAL
+        )
+    """)
+
     with db:
         if not db.execute("SELECT 1 FROM users WHERE role = 'admin'").fetchone():
             db.execute(
