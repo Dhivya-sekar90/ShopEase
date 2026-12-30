@@ -197,6 +197,45 @@ def get_own_order(order_id):
     return order, items
 
 
+@bp.post("/orders/<int:order_id>/cancel")
+@customer_required
+def cancel_order(order_id):
+    """Let customers cancel their own orders before dispatch, restoring reserved stock once."""
+    db = get_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        order = db.execute(
+            "SELECT status FROM orders WHERE id = ? AND user_id = ?",
+            (order_id, g.user["id"]),
+        ).fetchone()
+        if order is None:
+            abort(404)
+        if order["status"] not in ("Pending", "Confirmed"):
+            flash("This order can no longer be cancelled online.", "warning")
+        else:
+            db.execute(
+                "UPDATE orders SET status = 'Cancelled', updated_at = datetime('now', 'localtime') "
+                "WHERE id = ? AND user_id = ? AND status IN ('Pending', 'Confirmed')",
+                (order_id, g.user["id"]),
+            )
+            items = db.execute(
+                "SELECT product_id, quantity FROM order_items WHERE order_id = ?", (order_id,)
+            ).fetchall()
+            for item in items:
+                db.execute(
+                    "UPDATE products SET stock = stock + ? WHERE id = ?",
+                    (item["quantity"], item["product_id"]),
+                )
+            db.execute("UPDATE payments SET status = 'Cancelled' WHERE order_id = ?", (order_id,))
+            db.execute(
+                "INSERT INTO notifications (user_id, title, message, link) VALUES (?, ?, ?, ?)",
+                (g.user["id"], "Order cancelled",
+                 f"Your order #{order_id} has been cancelled.", f"/orders/{order_id}"),
+            )
+            flash(f"Order #{order_id} cancelled successfully.", "success")
+    return redirect(url_for("orders.detail", order_id=order_id))
+
+
 @bp.route("/orders")
 @customer_required
 def history():
