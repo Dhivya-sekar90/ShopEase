@@ -1,3 +1,4 @@
+
 """ShopEase - E-Commerce Management System (application entry point)."""
 import os
 
@@ -18,13 +19,20 @@ class DatabaseIdConverter(IntegerConverter):
 
     def __init__(self, url_map, *args, **kwargs):
         kwargs.setdefault("max", 2**63 - 1)
+
+        super().__init__(*args, **kwargs)
+
         super().__init__(url_map, *args, **kwargs)
 
 
+
 def create_app(overrides=None):
-    app = Flask(__name__)
+
+    app.url_map.converters["int"] = DatabaseIdConverter
     app.url_map.converters["int"] = DatabaseIdConverter  # before routes are registered
+
     app.config.from_object(Config)
+
     if overrides:
         app.config.update(overrides)
 
@@ -36,12 +44,22 @@ def create_app(overrides=None):
     @app.context_processor
     def inject_notification_count():
         count = 0
+
+
+        if g.user and g.user["role"] == "customer":
+            row = query(
+                "SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0",
+                (g.user["id"],),
+                one=True,
+            )
+            count = row["tota
         if g.user and g.user["role"] == "customer":
             row = query(
                 "SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0",
                 (g.user["id"],), one=True,
             )
             count = row["total"]
+
         return {"notification_unread_count": count}
 
     def error_page(error):
@@ -57,8 +75,12 @@ def create_app(overrides=None):
     return app
 
 
+# Vercel requires a top-level Flask application instance.
+app = create_app()
+
+
 if __name__ == "__main__":
-    create_app().run(
+    app.run(
         host="127.0.0.1",
         port=int(os.environ.get("PORT", 5000)),
         debug=os.environ.get("FLASK_DEBUG") == "1",
