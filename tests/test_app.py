@@ -881,5 +881,28 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("asha@example.com", invalid.get_data(as_text=True))
 
 
+
+    def test_admin_customer_directory_paginates_results(self):
+        from werkzeug.security import generate_password_hash
+        with self.app.app_context():
+            from database.db import execute
+            password = generate_password_hash("Secret123")
+            for number in range(25):
+                execute(
+                    "INSERT INTO users (name, email, phone, password_hash, role) "
+                    "VALUES (?, ?, ?, ?, 'customer')",
+                    (f"Customer {number:02d}", f"customer{number:02d}@example.com",
+                     f"90000000{number:02d}", password),
+                )
+        admin = self.admin()
+        first = admin.get("/admin/customers")
+        second = admin.get("/admin/customers?page=2")
+        self.assertEqual(first.status_code, 200)
+        self.assertIn(b"page=2", first.data)
+        self.assertIn(b"Showing page 1 of 2", first.data)
+        self.assertIn(b"Showing page 2 of 2", second.data)
+        self.assertIn(b"customer00@example.com", second.data)
+
+
 if __name__ == "__main__":
     unittest.main()
