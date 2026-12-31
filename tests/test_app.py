@@ -882,6 +882,37 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+    def test_admin_orders_paginate_and_preserve_filters(self):
+        for _ in range(22):
+            self.order(quantity=1)
+        admin = self.admin()
+
+        first = admin.get("/admin/orders?status=Pending&q=Asha")
+        self.assertEqual(first.status_code, 200)
+        self.assertIn(b"Page 1 of 2", first.data)
+        self.assertIn(b"Showing 20 of 22 orders", first.data)
+        self.assertIn(b"page=2", first.data)
+        self.assertIn(b"status=Pending", first.data)
+        self.assertIn(b"q=Asha", first.data)
+
+        second = admin.get("/admin/orders?status=Pending&q=Asha&page=2")
+        self.assertIn(b"Page 2 of 2", second.data)
+        self.assertIn(b"#2", second.data)
+        self.assertNotIn(b"#22", second.data)
+
+    def test_admin_order_pagination_clamps_invalid_and_out_of_range_pages(self):
+        self.order(quantity=1)
+        admin = self.admin()
+
+        invalid = admin.get("/admin/orders?page=not-a-number")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Page 1 of 1", invalid.data)
+
+        out_of_range = admin.get("/admin/orders?page=999999")
+        self.assertEqual(out_of_range.status_code, 200)
+        self.assertIn(b"Page 1 of 1", out_of_range.data)
+=======
+
 
     def test_admin_customer_directory_paginates_results(self):
         from werkzeug.security import generate_password_hash
@@ -1080,8 +1111,6 @@ class ShopEaseTest(unittest.TestCase):
         admin = self.admin()
         self.assertEqual(admin.get(f"/admin/sales?from_date={created}").status_code, 200)
         self.assertEqual(admin.get(f"/admin/sales?to_date={created}").status_code, 200)
-
-
 
 
 
