@@ -599,5 +599,38 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("Retry-After", blocked.headers)
 
 
+    def test_customer_can_clear_their_wishlist(self):
+        self.register()
+        self.login()
+        self.post("/wishlist/add/1")
+        self.post("/wishlist/add/2")
+        self.assertEqual(self.row("SELECT COUNT(*) FROM wishlist")[0], 2)
+
+        response = self.post("/wishlist/clear")
+        self.assertIn(b"Removed 2 item(s)", response.data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM wishlist")[0], 0)
+        self.assertIn(b"Your wishlist is empty", self.client.get("/wishlist/").data)
+
+    def test_clearing_wishlist_does_not_affect_another_customer(self):
+        self.register()
+        self.login()
+        self.post("/wishlist/add/1")
+
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        self.post("/wishlist/add/2", client=other)
+
+        self.post("/wishlist/clear")
+        rows = self.row("SELECT user_id, product_id FROM wishlist")
+        self.assertEqual(rows["product_id"], 2)
+        self.assertEqual(rows["user_id"], 3)
+
+    def test_wishlist_clear_requires_customer_login(self):
+        response = self.post("/wishlist/clear", client=self.app.test_client(), follow=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers["Location"])
+
+
 if __name__ == "__main__":
     unittest.main()
