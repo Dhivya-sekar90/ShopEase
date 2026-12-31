@@ -152,6 +152,24 @@ class InventoryViewTest(ImprovementTest):
         self.assertIn(b"Smart Watch", admin.get("/admin/products?q=smart").data)
         self.assertIn(b"No products match", admin.get("/admin/products?q=zzz").data)
 
+class CustomerReorderTest(ImprovementTest):
+    def test_customer_can_reorder_owned_available_items(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": "249900"})
+        response = self.post("/orders/1/reorder")
+        self.assertIn(b"Added 1 available item", response.data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items")[0], 1)
+
+    def test_customer_cannot_reorder_another_customers_order(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": "249900"})
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        self.assertEqual(other.post("/orders/1/reorder").status_code, 404)
+
 class OrderStatusTest(ImprovementTest):
     def test_stale_and_skipped_changes_are_rejected(self):
         self.shopper()
