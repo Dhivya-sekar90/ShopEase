@@ -867,5 +867,19 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("'=1+1", csv_text)
 
 
+
+    def test_order_export_preserves_search_and_date_filter_validation(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+
+        valid = admin.get(f"/admin/orders/export?q=asha&from_date={created}&to_date={created}")
+        self.assertIn("asha@example.com", valid.get_data(as_text=True))
+
+        invalid = admin.get("/admin/orders/export?from_date=2026-02-30&to_date=2026-03-01")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn("asha@example.com", invalid.get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()
