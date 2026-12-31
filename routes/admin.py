@@ -221,6 +221,45 @@ def delete_product(product_id):
     return redirect(url_for("admin.products"))
 
 
+@bp.route("/products/export")
+@admin_required
+def export_inventory():
+    """Download the complete product inventory for authorised administrators."""
+    rows = query(
+        """SELECT p.id, p.name, c.name AS category_name, p.price, p.stock,
+                  p.discount_percent, p.is_active
+           FROM products p
+           JOIN categories c ON c.id = p.category_id
+           ORDER BY p.id"""
+    )
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Product ID", "Product", "Category", "Price (INR)",
+                     "Stock", "Discount (%)", "Status"))
+
+    def safe_cell(value):
+        value = "" if value is None else str(value)
+        if value.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return "'" + value
+        return value
+
+    for row in rows:
+        writer.writerow((
+            safe_cell(row["id"]),
+            safe_cell(row["name"]),
+            safe_cell(row["category_name"]),
+            safe_cell(f'{row["price"] / 100:.2f}'),
+            safe_cell(row["stock"]),
+            safe_cell(row["discount_percent"]),
+            safe_cell("Active" if row["is_active"] else "Inactive"),
+        ))
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=shopease-inventory.csv"},
+    )
+
 
 # ---------------------------------------------------------------- Coupons
 
