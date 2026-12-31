@@ -556,7 +556,11 @@ def update_status(order_id):
     return redirect(url_for("admin.order_detail", order_id=order_id))
 
 
+
+def _sales_date_range():
+=======
 def _sales_date_filters():
+
     start_date = request.args.get("from_date", "").strip()
     end_date = request.args.get("to_date", "").strip()
     try:
@@ -572,6 +576,12 @@ def _sales_date_filters():
     return start_date, end_date
 
 
+
+def _sales_where(alias="o"):
+    start_date, end_date = _sales_date_range()
+    clauses = [f"date({alias}.created_at) >= date(?)"] if start_date else []
+    params = [start_date] if start_date else []
+=======
 def _sales_date_clause(alias="o"):
     start_date, end_date = _sales_date_filters()
     clauses = []
@@ -579,6 +589,7 @@ def _sales_date_clause(alias="o"):
     if start_date:
         clauses.append(f"date({alias}.created_at) >= date(?)")
         params.append(start_date)
+
     if end_date:
         clauses.append(f"date({alias}.created_at) <= date(?)")
         params.append(end_date)
@@ -588,6 +599,20 @@ def _sales_date_clause(alias="o"):
 @bp.route("/sales")
 @admin_required
 def sales():
+
+    where, params, start_date, end_date = _sales_where()
+    scope = (" AND " + where) if where else ""
+    summary = query(
+        "SELECT COALESCE(SUM(CASE WHEN status = 'Delivered' THEN total END), 0) AS delivered, "
+        "COALESCE(SUM(CASE WHEN status NOT IN ('Delivered', 'Cancelled') THEN total END), 0) AS open_value, "
+        "COALESCE(SUM(status != 'Cancelled'), 0) AS valid_orders, "
+        "COALESCE(AVG(CASE WHEN status != 'Cancelled' THEN total END), 0) AS average "
+        "FROM orders o WHERE 1=1" + scope, params, one=True,
+    )
+    daily = query(
+        "SELECT date(created_at) AS day, COUNT(*) AS orders, SUM(o.total) AS value FROM orders o "
+        "WHERE o.status != 'Cancelled'" + scope + " GROUP BY day ORDER BY day DESC LIMIT 14", params,
+=======
     where, params, start_date, end_date = _sales_date_clause("o")
     scope = (" AND " + where) if where else ""
     summary = query(
@@ -601,16 +626,24 @@ def sales():
         "SELECT date(o.created_at) AS day, COUNT(*) AS orders, SUM(o.total) AS value "
         "FROM orders o WHERE o.status != 'Cancelled'" + scope +
         " GROUP BY day ORDER BY day DESC LIMIT 14", params,
+
     )
     top = query(
         "SELECT i.product_name, SUM(i.quantity) AS units, SUM(i.quantity * i.unit_price) AS value "
         "FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status != 'Cancelled'"
         + (" AND " + where if where else "") +
         " GROUP BY i.product_id, i.product_name ORDER BY units DESC LIMIT 10", params,
+
+    )
+    by_status = query(
+        "SELECT o.status, COUNT(*) AS n FROM orders o WHERE 1=1" + scope + " GROUP BY status", params,
+    )
+=======
     )
     by_status = query(
         "SELECT o.status, COUNT(*) AS n FROM orders o WHERE 1=1" + scope + " GROUP BY o.status", params,
     )
+
     return render_template("admin/sales.html", summary=summary, daily=daily, top=top,
                            by_status=by_status, start_date=start_date, end_date=end_date)
 
@@ -621,6 +654,16 @@ def sales():
 @bp.route("/sales/export")
 @admin_required
 def export_sales():
+
+    where, params, _start_date, _end_date = _sales_where("o")
+    date_clause = (" AND " + where) if where else ""
+    rows = query(
+        "SELECT o.id, o.created_at, u.name AS customer_name, u.email, "
+        "o.status, o.total, o.discount, o.coupon_code "
+        "FROM orders o JOIN users u ON u.id = o.user_id "
+        "WHERE o.status != 'Cancelled'" + date_clause + " ORDER BY o.id",
+        params,
+=======
     where, params, _start_date, _end_date = _sales_date_clause("o")
     date_filter = (" AND " + where) if where else ""
     rows = query(
@@ -629,6 +672,7 @@ def export_sales():
            FROM orders o JOIN users u ON u.id = o.user_id
            WHERE o.status != 'Cancelled'
            """ + date_filter + " ORDER BY o.id", params
+
     )
     output = io.StringIO(newline="")
     writer = csv.writer(output)

@@ -820,6 +820,18 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+
+    def test_admin_sales_date_filters_scope_all_report_sections(self):
+        self.order(quantity=1)
+        first = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        self.order(quantity=1)
+        admin = self.admin()
+
+        response = admin.get(f"/admin/sales?from_date={first}&to_date={first}")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Orders (not cancelled)", response.data)
+        self.assertIn(first.encode(), response.data)
+=======
     def test_admin_can_export_orders_csv_and_guests_cannot(self):
         self.order(quantity=1)
         guest = self.app.test_client()
@@ -1085,6 +1097,7 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(first_date.encode(), response.data)
         self.assertIn(b"Apply dates", response.data)
 
+
     def test_admin_sales_date_filter_rejects_invalid_and_reversed_ranges(self):
         self.order(quantity=1)
         admin = self.admin()
@@ -1095,7 +1108,11 @@ class ShopEaseTest(unittest.TestCase):
         self.assertEqual(reversed_range.status_code, 200)
         self.assertIn(b"Enter valid sales dates", reversed_range.data)
 
+
+    def test_admin_sales_csv_export_obeys_date_range(self):
+=======
     def test_admin_sales_csv_export_uses_selected_date_range(self):
+
         self.order(quantity=1)
         created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
         response = self.admin().get(
@@ -1105,12 +1122,15 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("text/csv", response.content_type)
         self.assertIn("asha@example.com", response.get_data(as_text=True))
 
+
+=======
     def test_admin_sales_date_filter_supports_one_sided_ranges(self):
         self.order(quantity=1)
         created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
         admin = self.admin()
         self.assertEqual(admin.get(f"/admin/sales?from_date={created}").status_code, 200)
         self.assertEqual(admin.get(f"/admin/sales?to_date={created}").status_code, 200)
+
 
 
 
