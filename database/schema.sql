@@ -155,3 +155,17 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user
     ON notifications(user_id, is_read, created_at DESC);
+
+
+-- Audit trail for administrator inventory adjustments.
+CREATE TABLE IF NOT EXISTS product_stock_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    admin_user_id INTEGER NOT NULL REFERENCES users(id),
+    previous_stock INTEGER NOT NULL CHECK (previous_stock >= 0),
+    new_stock INTEGER NOT NULL CHECK (new_stock >= 0),
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_stock_history_product
+    ON product_stock_history(product_id, id DESC);
