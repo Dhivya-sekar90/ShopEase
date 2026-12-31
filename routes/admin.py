@@ -563,13 +563,16 @@ def sales():
 @bp.route("/sales/export")
 @admin_required
 def export_sales():
+    where, params, _start_date, _end_date = _sales_where("o")
+    date_clause = (" AND " + where) if where else ""
     rows = query(
         """SELECT o.id, o.created_at, u.name AS customer_name, u.email,
                   o.status, o.total, o.discount, o.coupon_code
            FROM orders o JOIN users u ON u.id = o.user_id
            WHERE o.status != 'Cancelled'
+           " + date_clause + "
            ORDER BY o.id"""
-    )
+    , params)
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(("Order ID", "Date", "Customer", "Email", "Status",
