@@ -69,17 +69,28 @@ def dashboard():
 @admin_required
 def customers():
     search = request.args.get("q", "").strip()[:80]
-    sql = (
-        "SELECT u.id, u.name, u.email, u.phone, u.created_at, COUNT(o.id) AS order_count "
-        "FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE u.role = 'customer' "
-    )
+    page = parse_int(request.args.get("page", "1"), 1, 10**6) or 1
+    per_page = 20
+    where = "u.role = 'customer'"
     params = []
     if search:
         term = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        sql += "AND (u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\' OR u.phone LIKE ? ESCAPE '\\\\') "
+        where += " AND (u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\' OR u.phone LIKE ? ESCAPE '\\\\')"
         params.extend([f"%{term}%"] * 3)
-    rows = query(sql + "GROUP BY u.id ORDER BY u.id DESC", params)
-    return render_template("admin/customers.html", customers=rows, search=search)
+    total = query(
+        "SELECT COUNT(*) AS total FROM users u WHERE " + where,
+        params, one=True,
+    )["total"]
+    pages = max(1, -(-total // per_page))
+    page = min(page, pages)
+    rows = query(
+        "SELECT u.id, u.name, u.email, u.phone, u.created_at, COUNT(o.id) AS order_count "
+        "FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE " + where +
+        " GROUP BY u.id ORDER BY u.id DESC LIMIT ? OFFSET ?",
+        params + [per_page, (page - 1) * per_page],
+    )
+    return render_template("admin/customers.html", customers=rows, search=search,
+                           page=page, pages=pages, total=total)
 
 @bp.route("/customers/export")
 @admin_required

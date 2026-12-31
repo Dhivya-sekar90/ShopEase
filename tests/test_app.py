@@ -883,6 +883,51 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+    def test_admin_customer_directory_paginates_results(self):
+        from werkzeug.security import generate_password_hash
+        with self.app.app_context():
+            from database.db import execute
+            password = generate_password_hash("Secret123")
+            for number in range(25):
+                execute(
+                    "INSERT INTO users (name, email, phone, password_hash, role) "
+                    "VALUES (?, ?, ?, ?, 'customer')",
+                    (f"Customer {number:02d}", f"customer{number:02d}@example.com",
+                     f"90000000{number:02d}", password),
+                )
+        admin = self.admin()
+        first = admin.get("/admin/customers")
+        second = admin.get("/admin/customers?page=2")
+        self.assertEqual(first.status_code, 200)
+        self.assertIn(b"page=2", first.data)
+        self.assertIn(b"Showing page 1 of 2", first.data)
+        self.assertIn(b"Showing page 2 of 2", second.data)
+        self.assertIn(b"customer00@example.com", second.data)
+
+
+
+    def test_admin_customer_pagination_preserves_search_and_clamps_page(self):
+        from werkzeug.security import generate_password_hash
+        with self.app.app_context():
+            from database.db import execute
+            password = generate_password_hash("Secret123")
+            for number in range(22):
+                execute(
+                    "INSERT INTO users (name, email, phone, password_hash, role) "
+                    "VALUES (?, ?, ?, ?, 'customer')",
+                    (f"Example Customer {number:02d}", f"example{number:02d}@mail.test",
+                     f"91111111{number:02d}", password),
+                )
+        admin = self.admin()
+        response = admin.get("/admin/customers?q=Example&page=2")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"q=Example", response.data)
+        self.assertIn(b"Showing page 2 of 2", response.data)
+        out_of_range = admin.get("/admin/customers?q=Example&page=999")
+        self.assertEqual(out_of_range.status_code, 200)
+        self.assertIn(b"Showing page 2 of 2", out_of_range.data)
+=======
+
     def test_notification_inbox_filters_unread_and_read_items(self):
         self.register()
         user_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
@@ -1035,6 +1080,7 @@ class ShopEaseTest(unittest.TestCase):
         admin = self.admin()
         self.assertEqual(admin.get(f"/admin/sales?from_date={created}").status_code, 200)
         self.assertEqual(admin.get(f"/admin/sales?to_date={created}").status_code, 200)
+
 
 
 
