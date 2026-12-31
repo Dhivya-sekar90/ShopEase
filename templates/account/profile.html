@@ -6,10 +6,10 @@
 <div class="row g-4">
   <div class="col-lg-6"><div class="card"><div class="card-body">
     <h2 class="h5">Account details</h2>
-    <p class="text-muted">{{ g.user['email'] }} &middot; Member since {{ g.user['created_at'][:10] }}</p>
+    <p class="text-muted">Member since {{ g.user['created_at'][:10] }}</p>
     <form method="post" class="row g-3">
       {{ csrf() }}<input type="hidden" name="action" value="details">
-      {{ field('name', 'Full name', g.user['name'], attrs={'maxlength': 60}) }}
+      {{ field('name', 'Full name', g.user['name'], attrs={'maxlength': 60}) }}\n      {{ field('email', 'Email address', g.user['email'], 'email', attrs={'maxlength': 120, 'required': true}) }}
       {{ field('phone', 'Mobile number', g.user['phone'], 'tel', attrs={'pattern': '[6-9][0-9]{9}'}) }}
       <div class="col-12"><button class="btn btn-brand">Save changes</button></div>
     </form>
