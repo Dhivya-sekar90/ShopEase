@@ -6,6 +6,12 @@
     <h1 class="h3 mb-1">Notifications</h1>
     <p class="text-muted mb-0">{{ unread_count }} unread</p>
   </div>
+  {% if view == 'read' or (view == 'all' and notifications|selectattr('is_read')|list) %}
+  <form method="post" action="{{ url_for('notifications.clear_read') }}" data-confirm="Delete all read notifications?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-danger btn-sm" type="submit">Clear read notifications</button>
+  </form>
+  {% endif %}
   {% if unread_count %}
   <form method="post" action="{{ url_for('notifications.mark_all_read') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
