@@ -152,6 +152,37 @@ class InventoryViewTest(ImprovementTest):
         self.assertIn(b"Smart Watch", admin.get("/admin/products?q=smart").data)
         self.assertIn(b"No products match", admin.get("/admin/products?q=zzz").data)
 
+class ProductPaginationTest(ImprovementTest):
+    def test_product_list_paginates_and_preserves_view_and_search(self):
+        from werkzeug.security import generate_password_hash
+        with self.app.app_context():
+            from database.db import execute
+            for number in range(22):
+                execute(
+                    "INSERT INTO products (category_id, name, description, price, stock, image, is_active, discount_percent) "
+                    "VALUES (1, ?, ?, 1000, 8, 'mug.svg', 1, 0)",
+                    (f"Pagination Item {number:02d}", "A product created for pagination coverage."),
+                )
+        admin = self.admin()
+        first = admin.get("/admin/products?view=active&q=Pagination")
+        self.assertIn(b"Page 1 of 2", first.data)
+        self.assertIn(b"Showing 20 of 22 matching products", first.data)
+        self.assertIn(b"view=active", first.data)
+        self.assertIn(b"q=Pagination", first.data)
+
+        second = admin.get("/admin/products?view=active&q=Pagination&page=2")
+        self.assertIn(b"Page 2 of 2", second.data)
+        self.assertIn(b"Pagination Item 00", second.data)
+        self.assertNotIn(b"Pagination Item 21", second.data)
+
+    def test_product_pagination_clamps_invalid_and_out_of_range_pages(self):
+        admin = self.admin()
+        invalid = admin.get("/admin/products?page=invalid")
+        self.assertIn(b"Page 1 of 1", invalid.data)
+        out_of_range = admin.get("/admin/products?page=999999")
+        self.assertIn(b"Page 1 of 1", out_of_range.data)
+
+
 class OrderStatusTest(ImprovementTest):
     def test_stale_and_skipped_changes_are_rejected(self):
         self.shopper()
