@@ -905,5 +905,34 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"Read notice", all_items.data)
 
 
+
+    def test_notification_filter_defaults_to_all_for_invalid_values(self):
+        self.register()
+        user_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                    (user_id, "Private notice", "Only this customer should see it."))
+        client = self.app.test_client()
+        self.login(client=client)
+        invalid = client.get("/notifications?view=unexpected")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Private notice", invalid.data)
+        self.assertIn(b"All", invalid.data)
+
+    def test_notification_filter_does_not_expose_another_customers_items(self):
+        self.register()
+        owner_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                    (owner_id, "Asha private notice", "Private message."))
+        other = self.app.test_client()
+        self.register("other@example.com", client=other)
+        self.login("other@example.com", client=other)
+        response = other.get("/notifications?view=all")
+        self.assertNotIn(b"Asha private notice", response.data)
+
+
 if __name__ == "__main__":
     unittest.main()
