@@ -599,7 +599,6 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("Retry-After", blocked.headers)
 
 
-
     def test_admin_can_export_customer_csv_and_customers_cannot(self):
         guest = self.app.test_client()
         self.assertEqual(guest.get("/admin/customers/export").status_code, 302)
@@ -693,6 +692,7 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+
 =======
 
     def test_admin_can_export_customer_csv_and_customers_cannot(self):
@@ -747,6 +747,8 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"Pending", response.data)
         empty = admin.get("/admin/orders?status=Cancelled&q=Asha")
         self.assertIn(b"No orders found", empty.data)
+
+
 
 
 if __name__ == "__main__":
