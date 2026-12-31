@@ -881,5 +881,50 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("asha@example.com", invalid.get_data(as_text=True))
 
 
+
+    def test_customer_order_history_filters_by_status_and_order_number(self):
+        self.order(quantity=1)
+        self.order(quantity=2)
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE orders SET status = 'Delivered' WHERE id = 1")
+        client = self.app.test_client()
+        self.login(client=client)
+
+        delivered = client.get("/orders?status=Delivered")
+        self.assertIn(b"#1", delivered.data)
+        self.assertNotIn(b"#2", delivered.data)
+
+        by_number = client.get("/orders?q=2")
+        self.assertIn(b"#2", by_number.data)
+        self.assertNotIn(b"#1", by_number.data)
+
+    def test_customer_order_history_combines_filters_and_can_clear_them(self):
+        self.order(quantity=1)
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE orders SET status = 'Delivered' WHERE id = 1")
+        client = self.app.test_client()
+        self.login(client=client)
+
+        filtered = client.get("/orders?status=Delivered&q=1")
+        self.assertIn(b"#1", filtered.data)
+        self.assertIn(b"Clear", filtered.data)
+
+        no_match = client.get("/orders?status=Cancelled&q=1")
+        self.assertIn(b"No orders match these filters", no_match.data)
+
+        cleared = client.get("/orders")
+        self.assertIn(b"#1", cleared.data)
+
+    def test_customer_order_history_ignores_invalid_filter_values(self):
+        self.order(quantity=1)
+        client = self.app.test_client()
+        self.login(client=client)
+        response = client.get("/orders?status=Unknown&q=not-a-number")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"#1", response.data)
+
+
 if __name__ == "__main__":
     unittest.main()
