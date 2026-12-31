@@ -398,15 +398,26 @@ def toggle_coupon(coupon_id):
 @admin_required
 def orders():
     status = request.args.get("status", "")
-    sql = "SELECT o.*, u.name AS customer FROM orders o JOIN users u ON u.id = o.user_id"
-    params = ()
+    search = request.args.get("q", "").strip()[:80]
+    sql = "SELECT o.*, u.name AS customer, u.email AS customer_email FROM orders o JOIN users u ON u.id = o.user_id"
+    clauses = []
+    params = []
     if status in ORDER_FLOW + ["Cancelled"]:
-        sql += " WHERE o.status = ?"
-        params = (status,)
+        clauses.append("o.status = ?")
+        params.append(status)
     else:
         status = ""
-    return render_template("admin/orders.html", orders=query(sql + " ORDER BY o.id DESC", params),
-                           status=status)
+    if search:
+        term = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        clauses.append("(u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\')")
+        params.extend([f"%{term}%"] * 2)
+        if search.isdecimal():
+            clauses.append("o.id = ?")
+            params.append(int(search))
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    rows = query(sql + " ORDER BY o.id DESC", params)
+    return render_template("admin/orders.html", orders=rows, status=status, search=search)
 
 
 @bp.route("/orders/<int:order_id>")
