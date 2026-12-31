@@ -250,11 +250,11 @@ def history():
     else:
         status = ""
     if search:
-        if search.isdecimal():
+        if search.isdecimal() and int(search) <= 2**63 - 1:
             clauses.append("o.id = ?")
             params.append(int(search))
         else:
-            # Ignore non-numeric input rather than turning it into an unsafe SQL fragment.
+            # Ignore malformed or out-of-range IDs instead of overflowing SQLite integers.
             search = ""
     orders = query(
         "SELECT o.*, SUM(i.quantity) AS item_count FROM orders o "
