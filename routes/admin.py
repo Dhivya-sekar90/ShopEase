@@ -68,12 +68,18 @@ def dashboard():
 @bp.route("/customers")
 @admin_required
 def customers():
-    rows = query(
+    search = request.args.get("q", "").strip()[:80]
+    sql = (
         "SELECT u.id, u.name, u.email, u.phone, u.created_at, COUNT(o.id) AS order_count "
         "FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE u.role = 'customer' "
-        "GROUP BY u.id ORDER BY u.id DESC"
     )
-    return render_template("admin/customers.html", customers=rows)
+    params = []
+    if search:
+        term = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        sql += "AND (u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\' OR u.phone LIKE ? ESCAPE '\\\\') "
+        params.extend([f"%{term}%"] * 3)
+    rows = query(sql + "GROUP BY u.id ORDER BY u.id DESC", params)
+    return render_template("admin/customers.html", customers=rows, search=search)
 
 @bp.route("/customers/export")
 @admin_required
