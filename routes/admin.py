@@ -400,9 +400,7 @@ def toggle_coupon(coupon_id):
 
 # ---------------------------------------------------------------- Orders and sales
 
-@bp.route("/orders")
-@admin_required
-def orders():
+def _filtered_admin_orders():
     status = request.args.get("status", "")
     search = request.args.get("q", "").strip()[:80]
     start_date = request.args.get("from_date", "").strip()
@@ -427,8 +425,8 @@ def orders():
     else:
         status = ""
     if search:
-        term = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        clauses.append("(u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\')")
+        term = search.replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
+        clauses.append("(u.name LIKE ? ESCAPE '\\\\\\\\' OR u.email LIKE ? ESCAPE '\\\\\\\\')")
         params.extend([f"%{term}%"] * 2)
         if search.isdecimal():
             clauses.append("o.id = ?")
@@ -441,9 +439,44 @@ def orders():
         params.append(end_date)
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
-    rows = query(sql + " ORDER BY o.id DESC", params)
+    return sql + " ORDER BY o.id DESC", params, status, search, start_date, end_date
+
+
+@bp.route("/orders")
+@admin_required
+def orders():
+    sql, params, status, search, start_date, end_date = _filtered_admin_orders()
+    rows = query(sql, params)
     return render_template("admin/orders.html", orders=rows, status=status, search=search,
                            start_date=start_date, end_date=end_date)
+
+
+@bp.route("/orders/export")
+@admin_required
+def export_orders():
+    sql, params, _status, _search, _start_date, _end_date = _filtered_admin_orders()
+    rows = query(sql, params)
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Order ID", "Date", "Customer", "Email", "Status",
+                     "Total (paise)", "Discount (paise)", "Coupon"))
+
+    def safe_cell(value):
+        value = "" if value is None else str(value)
+        if value.startswith(("=", "+", "-", "@", "\\t", "\\r")):
+            return "'" + value
+        return value
+
+    for row in rows:
+        writer.writerow(safe_cell(row[key]) for key in
+                        ("id", "created_at", "customer", "customer_email", "status",
+                         "total", "discount", "coupon_code"))
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=shopease-orders.csv"},
+    )
 
 
 @bp.route("/orders/<int:order_id>")
