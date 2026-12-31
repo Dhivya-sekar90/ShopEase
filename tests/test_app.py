@@ -599,5 +599,39 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("Retry-After", blocked.headers)
 
 
+    def test_admin_can_export_product_inventory_csv(self):
+        guest = self.app.test_client()
+        response = guest.get("/admin/products/export")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
+        customer = self.app.test_client()
+        self.register(client=customer)
+        self.login(client=customer)
+        self.assertEqual(customer.get("/admin/products/export").status_code, 403)
+
+        response = self.admin().get("/admin/products/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("attachment; filename=shopease-inventory.csv",
+                      response.headers["Content-Disposition"])
+        lines = response.get_data(as_text=True).splitlines()
+        self.assertEqual(
+            lines[0],
+            "Product ID,Product,Category,Price (INR),Stock,Discount (%),Status"
+        )
+        self.assertIn("Yoga Mat", response.get_data(as_text=True))
+        self.assertIn("Active", response.get_data(as_text=True))
+
+    def test_inventory_csv_escapes_spreadsheet_formulas(self):
+        admin = self.admin()
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE products SET name = ? WHERE id = ?", ("=1+1", 1))
+        response = admin.get("/admin/products/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("'=1+1", response.get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()
