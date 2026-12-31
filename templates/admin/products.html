@@ -14,6 +14,16 @@
   <a class="btn btn-sm {{ 'btn-brand' if view == key else 'btn-outline-brand' }}" {% if view == key %}aria-current="page"{% endif %} href="{{ url_for('admin.products', view=key, q=search or none) }}">{{ label }} ({{ counts[key] }})</a>
   {% endfor %}
 </div>
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h5">Bulk stock update</h2>
+  <p class="text-muted small">Enter one product per line using product ID:stock, for example 12:25. Up to 100 products.</p>
+  <form method="post" action="{{ url_for('admin.bulk_stock_update') }}">
+    {{ csrf() }}
+    <label class="form-label" for="bulk-stock-updates">Product ID and stock</label>
+    <textarea class="form-control mb-2" id="bulk-stock-updates" name="stock_updates" rows="3" maxlength="2000" placeholder="12:25&#10;18:0" required></textarea>
+    <button class="btn btn-outline-brand" type="submit">Update stock batch</button>
+  </form>
+</div></div>
 <form method="get" class="d-flex gap-2 mb-3" role="search">
   <input type="hidden" name="view" value="{{ view }}">
   <input class="form-control" type="search" name="q" value="{{ search }}" maxlength="80" placeholder="Find a product by name" aria-label="Find a product by name">
