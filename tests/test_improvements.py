@@ -152,6 +152,28 @@ class InventoryViewTest(ImprovementTest):
         self.assertIn(b"Smart Watch", admin.get("/admin/products?q=smart").data)
         self.assertIn(b"No products match", admin.get("/admin/products?q=zzz").data)
 
+class InventoryExportFilterTest(ImprovementTest):
+    def test_inventory_export_obeys_stock_view_filter(self):
+        admin = self.admin()
+        response = admin.get("/admin/products/export?view=out")
+        self.assertEqual(response.status_code, 200)
+        csv_text = response.get_data(as_text=True)
+        self.assertIn("Training Football", csv_text)
+        self.assertNotIn("Smart Watch", csv_text)
+
+    def test_inventory_export_combines_view_and_name_search(self):
+        admin = self.admin()
+        response = admin.get("/admin/products/export?view=out&q=Training")
+        csv_text = response.get_data(as_text=True)
+        self.assertIn("Training Football", csv_text)
+        self.assertNotIn("Smart Watch", csv_text)
+        empty = admin.get("/admin/products/export?view=out&q=Smart")
+        self.assertEqual(
+            empty.get_data(as_text=True).splitlines(),
+            ["Product ID,Product,Category,Price (INR),Stock,Discount (%),Status"],
+        )
+
+
 class OrderStatusTest(ImprovementTest):
     def test_stale_and_skipped_changes_are_rejected(self):
         self.shopper()
