@@ -819,5 +819,38 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"#1", to_only.data)
 
 
+
+    def test_admin_sales_date_filters_scope_all_report_sections(self):
+        self.order(quantity=1)
+        first = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        self.order(quantity=1)
+        admin = self.admin()
+
+        response = admin.get(f"/admin/sales?from_date={first}&to_date={first}")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Orders (not cancelled)", response.data)
+        self.assertIn(first.encode(), response.data)
+
+    def test_admin_sales_date_filter_rejects_invalid_and_reversed_ranges(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        invalid = admin.get("/admin/sales?from_date=2026-02-30&to_date=2026-03-01")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Enter valid sales dates", invalid.data)
+        reversed_range = admin.get("/admin/sales?from_date=2026-12-31&to_date=2026-01-01")
+        self.assertEqual(reversed_range.status_code, 200)
+        self.assertIn(b"Enter valid sales dates", reversed_range.data)
+
+    def test_admin_sales_csv_export_obeys_date_range(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        response = self.admin().get(
+            f"/admin/sales/export?from_date={created}&to_date={created}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("asha@example.com", response.get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()
