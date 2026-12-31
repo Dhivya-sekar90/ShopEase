@@ -83,14 +83,22 @@ def customers():
     )["total"]
     pages = max(1, -(-total // per_page))
     page = min(page, pages)
+    sort = request.args.get("sort", "newest").strip().lower()
+    ordering = {
+        "newest": "u.id DESC",
+        "name": "u.name COLLATE NOCASE ASC, u.id DESC",
+        "orders": "order_count DESC, u.id DESC",
+    }
+    if sort not in ordering:
+        sort = "newest"
     rows = query(
         "SELECT u.id, u.name, u.email, u.phone, u.created_at, COUNT(o.id) AS order_count "
         "FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE " + where +
-        " GROUP BY u.id ORDER BY u.id DESC LIMIT ? OFFSET ?",
+        " GROUP BY u.id ORDER BY " + ordering[sort] + " LIMIT ? OFFSET ?",
         params + [per_page, (page - 1) * per_page],
     )
     return render_template("admin/customers.html", customers=rows, search=search,
-                           page=page, pages=pages, total=total)
+                           page=page, pages=pages, total=total, sort=sort)
 
 @bp.route("/customers/export")
 @admin_required
