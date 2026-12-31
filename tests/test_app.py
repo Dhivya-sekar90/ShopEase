@@ -882,6 +882,7 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+
     def test_notification_inbox_filters_unread_and_read_items(self):
         self.register()
         user_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
@@ -932,6 +933,110 @@ class ShopEaseTest(unittest.TestCase):
         self.login("other@example.com", client=other)
         response = other.get("/notifications?view=all")
         self.assertNotIn(b"Asha private notice", response.data)
+=======
+
+    def test_customer_order_history_filters_by_status_and_order_number(self):
+        self.order(quantity=1)
+        self.order(quantity=2)
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE orders SET status = 'Delivered' WHERE id = 1")
+        client = self.app.test_client()
+        self.login(client=client)
+
+        delivered = client.get("/orders?status=Delivered")
+        self.assertIn(b"#1", delivered.data)
+        self.assertNotIn(b"#2", delivered.data)
+
+        by_number = client.get("/orders?q=2")
+        self.assertIn(b"#2", by_number.data)
+        self.assertNotIn(b"#1", by_number.data)
+
+    def test_customer_order_history_combines_filters_and_can_clear_them(self):
+        self.order(quantity=1)
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE orders SET status = 'Delivered' WHERE id = 1")
+        client = self.app.test_client()
+        self.login(client=client)
+
+        filtered = client.get("/orders?status=Delivered&q=1")
+        self.assertIn(b"#1", filtered.data)
+        self.assertIn(b"Clear", filtered.data)
+
+        no_match = client.get("/orders?status=Cancelled&q=1")
+        self.assertIn(b"No orders match these filters", no_match.data)
+
+        cleared = client.get("/orders")
+        self.assertIn(b"#1", cleared.data)
+
+    def test_customer_order_history_ignores_invalid_filter_values(self):
+        self.order(quantity=1)
+        client = self.app.test_client()
+        self.login(client=client)
+        response = client.get("/orders?status=Unknown&q=not-a-number")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"#1", response.data)
+
+
+
+    def test_customer_order_history_is_private_and_handles_oversized_ids(self):
+        self.order(quantity=1)
+        first = self.app.test_client()
+        self.login(client=first)
+        own = first.get("/orders")
+        self.assertIn(b"#1", own.data)
+
+        other = self.app.test_client()
+        self.register("other@example.com", client=other)
+        self.login("other@example.com", client=other)
+        hidden = other.get("/orders?q=1")
+        self.assertEqual(hidden.status_code, 200)
+        self.assertIn(b"No orders match these filters", hidden.data)
+        oversized = other.get("/orders?q=99999999999999999999")
+        self.assertEqual(oversized.status_code, 200)
+        self.assertIn(b"No orders match these filters", oversized.data)
+=======
+    def test_admin_sales_date_filter_limits_report_to_selected_day(self):
+        self.order(quantity=1)
+        first_date = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        self.order(quantity=1)
+        admin = self.admin()
+        response = admin.get(
+            f"/admin/sales?from_date={first_date}&to_date={first_date}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(first_date.encode(), response.data)
+        self.assertIn(b"Apply dates", response.data)
+
+    def test_admin_sales_date_filter_rejects_invalid_and_reversed_ranges(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        invalid = admin.get("/admin/sales?from_date=2026-02-30&to_date=2026-03-01")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Enter valid sales dates", invalid.data)
+        reversed_range = admin.get("/admin/sales?from_date=2026-12-31&to_date=2026-01-01")
+        self.assertEqual(reversed_range.status_code, 200)
+        self.assertIn(b"Enter valid sales dates", reversed_range.data)
+
+    def test_admin_sales_csv_export_uses_selected_date_range(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        response = self.admin().get(
+            f"/admin/sales/export?from_date={created}&to_date={created}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("asha@example.com", response.get_data(as_text=True))
+
+    def test_admin_sales_date_filter_supports_one_sided_ranges(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        admin = self.admin()
+        self.assertEqual(admin.get(f"/admin/sales?from_date={created}").status_code, 200)
+        self.assertEqual(admin.get(f"/admin/sales?to_date={created}").status_code, 200)
+
+
 
 
 if __name__ == "__main__":
