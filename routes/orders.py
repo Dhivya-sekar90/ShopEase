@@ -265,6 +265,38 @@ def history():
     return render_template("account/orders.html", orders=orders, status=status, search=search)
 
 
+@bp.route("/orders/export")
+@customer_required
+def export_history():
+    """Export only the signed-in customer's order history and active filters."""
+    import csv
+    import io
+    status = request.args.get("status", "").strip()
+    allowed = ("Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered", "Cancelled")
+    search = request.args.get("q", "").strip()[:20]
+    clauses = ["o.user_id = ?"]
+    params = [g.user["id"]]
+    if status in allowed:
+        clauses.append("o.status = ?")
+        params.append(status)
+    if search.isdecimal() and int(search) <= 2**63 - 1:
+        clauses.append("o.id = ?")
+        params.append(int(search))
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Order ID", "Placed", "Status", "Total (INR)", "Items"))
+    rows = query(
+        "SELECT o.id, o.created_at, o.status, o.total, "
+        "COALESCE(SUM(i.quantity), 0) AS item_count FROM orders o "
+        "LEFT JOIN order_items i ON i.order_id = o.id WHERE " + " AND ".join(clauses) +
+        " GROUP BY o.id ORDER BY o.id DESC", params)
+    for row in rows:
+        writer.writerow((row["id"], row["created_at"], row["status"],
+                         f'{row["total"] / 100:.2f}', row["item_count"]))
+    return Response(output.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=my-shopease-orders.csv"})
+
+
 @bp.route("/orders/<int:order_id>")
 @customer_required
 def detail(order_id):
