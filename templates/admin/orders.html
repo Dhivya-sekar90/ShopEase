@@ -3,6 +3,12 @@
 {% block title %}Manage orders{% endblock %}
 {% block content %}
 <h1 class="h3 mb-3">Customer orders</h1>
+<form method="get" class="d-flex flex-wrap gap-2 mb-3" role="search">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <input class="form-control" style="max-width:24rem" type="search" name="q" value="{{ search }}" maxlength="80" placeholder="Search customer, email or order ID" aria-label="Search orders">
+  <button class="btn btn-outline-brand" type="submit">Search</button>
+  {% if search %}<a class="btn btn-outline-secondary" href="{{ url_for('admin.orders', status=status) }}">Clear</a>{% endif %}
+</form>
 <div class="d-flex flex-wrap gap-2 mb-3">
   <a class="btn btn-sm {{ 'btn-brand' if not status else 'btn-outline-brand' }}" href="{{ url_for('admin.orders') }}">All</a>
   {% for s in ORDER_FLOW + ['Cancelled'] %}
