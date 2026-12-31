@@ -692,5 +692,37 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("'=1+1", response.get_data(as_text=True))
 
 
+
+=======
+
+    def test_admin_can_export_customer_csv_and_customers_cannot(self):
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/admin/customers/export").status_code, 302)
+
+        self.register()
+        self.login()
+        self.assertEqual(self.client.get("/admin/customers/export").status_code, 403)
+
+        response = self.admin().get("/admin/customers/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("attachment; filename=shopease-customers.csv",
+                      response.headers["Content-Disposition"])
+        csv_text = response.get_data(as_text=True)
+        self.assertIn("Customer ID,Name,Email,Phone,Joined,Order Count", csv_text)
+        self.assertIn("asha@example.com", csv_text)
+        self.assertIn("Asha", csv_text)
+
+    def test_customer_csv_escapes_spreadsheet_formulas(self):
+        self.register()
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE users SET name = ? WHERE email = ?",
+                    ("=1+1", "asha@example.com"))
+        csv_text = self.admin().get("/admin/customers/export").get_data(as_text=True)
+        self.assertIn("'=1+1", csv_text)
+
+
+
 if __name__ == "__main__":
     unittest.main()
