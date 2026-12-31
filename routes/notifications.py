@@ -1,5 +1,5 @@
 """Customer notification inbox and read-state actions."""
-from flask import Blueprint, abort, flash, g, redirect, render_template, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from database.db import execute, query
 from utils.security import customer_required
