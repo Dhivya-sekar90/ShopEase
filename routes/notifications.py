@@ -47,6 +47,18 @@ def mark_read(notification_id):
     return redirect(url_for("notifications.inbox"))
 
 
+@bp.post("/notifications/clear-read")
+@customer_required
+def clear_read():
+    """Delete only read notifications belonging to the signed-in customer."""
+    removed = execute(
+        "DELETE FROM notifications WHERE user_id = ? AND is_read = 1",
+        (g.user["id"],),
+    ).rowcount
+    flash(f"Removed {removed} read notification(s).", "success")
+    return redirect(url_for("notifications.inbox"))
+
+
 @bp.post("/notifications/read-all")
 @customer_required
 def mark_all_read():
