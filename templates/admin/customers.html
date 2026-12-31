@@ -5,12 +5,17 @@
   <h1 class="h3 mb-0">Registered customers ({{ customers|length }})</h1>
   <a class="btn btn-outline-brand" href="{{ url_for('admin.export_customers') }}">Export customers CSV</a>
 </div>
+<form method="get" class="d-flex flex-wrap gap-2 mb-3" role="search">
+  <input class="form-control" style="max-width:24rem" type="search" name="q" value="{{ search }}" maxlength="80" placeholder="Search name, email or phone" aria-label="Search customers">
+  <button class="btn btn-outline-brand" type="submit">Search</button>
+  {% if search %}<a class="btn btn-outline-secondary" href="{{ url_for('admin.customers') }}">Clear</a>{% endif %}
+</form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
   <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Joined</th><th>Orders</th></tr></thead>
   <tbody>
     {% for c in customers %}
     <tr><td>{{ c['id'] }}</td><td>{{ c['name'] }}</td><td>{{ c['email'] }}</td><td>{{ c['phone'] }}</td><td>{{ c['created_at'][:10] }}</td><td>{{ c['order_count'] }}</td></tr>
-    {% else %}<tr><td colspan="6" class="text-muted">No customers yet.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="6" class="text-muted">No customers match this search.</td></tr>{% endfor %}
   </tbody>
 </table></div></div>
 {% endblock %}
