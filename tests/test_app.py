@@ -881,5 +881,29 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("asha@example.com", invalid.get_data(as_text=True))
 
 
+
+    def test_notification_inbox_filters_unread_and_read_items(self):
+        self.register()
+        user_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 0)",
+                    (user_id, "Unread notice", "Please review this update."))
+            execute("INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 1)",
+                    (user_id, "Read notice", "This update was already read."))
+        client = self.app.test_client()
+        self.login(client=client)
+
+        unread = client.get("/notifications?view=unread")
+        self.assertIn(b"Unread notice", unread.data)
+        self.assertNotIn(b"Read notice", unread.data)
+        read = client.get("/notifications?view=read")
+        self.assertIn(b"Read notice", read.data)
+        self.assertNotIn(b"Unread notice", read.data)
+        all_items = client.get("/notifications")
+        self.assertIn(b"Unread notice", all_items.data)
+        self.assertIn(b"Read notice", all_items.data)
+
+
 if __name__ == "__main__":
     unittest.main()
