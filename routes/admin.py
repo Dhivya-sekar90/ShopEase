@@ -538,11 +538,11 @@ def sales():
         "COALESCE(SUM(CASE WHEN status NOT IN ('Delivered', 'Cancelled') THEN total END), 0) AS open_value, "
         "COALESCE(SUM(status != 'Cancelled'), 0) AS valid_orders, "
         "COALESCE(AVG(CASE WHEN status != 'Cancelled' THEN total END), 0) AS average "
-        "FROM orders WHERE 1=1" + scope, params, one=True,
+        "FROM orders o WHERE 1=1" + scope, params, one=True,
     )
     daily = query(
-        "SELECT date(created_at) AS day, COUNT(*) AS orders, SUM(total) AS value FROM orders "
-        "WHERE status != 'Cancelled'" + scope + " GROUP BY day ORDER BY day DESC LIMIT 14", params,
+        "SELECT date(created_at) AS day, COUNT(*) AS orders, SUM(o.total) AS value FROM orders o "
+        "WHERE o.status != 'Cancelled'" + scope + " GROUP BY day ORDER BY day DESC LIMIT 14", params,
     )
     top = query(
         "SELECT i.product_name, SUM(i.quantity) AS units, SUM(i.quantity * i.unit_price) AS value "
@@ -551,7 +551,7 @@ def sales():
         " GROUP BY i.product_id, i.product_name ORDER BY units DESC LIMIT 10", params,
     )
     by_status = query(
-        "SELECT status, COUNT(*) AS n FROM orders WHERE 1=1" + scope + " GROUP BY status", params,
+        "SELECT o.status, COUNT(*) AS n FROM orders o WHERE 1=1" + scope + " GROUP BY status", params,
     )
     return render_template("admin/sales.html", summary=summary, daily=daily, top=top,
                            by_status=by_status, start_date=start_date, end_date=end_date)
@@ -566,13 +566,12 @@ def export_sales():
     where, params, _start_date, _end_date = _sales_where("o")
     date_clause = (" AND " + where) if where else ""
     rows = query(
-        """SELECT o.id, o.created_at, u.name AS customer_name, u.email,
-                  o.status, o.total, o.discount, o.coupon_code
-           FROM orders o JOIN users u ON u.id = o.user_id
-           WHERE o.status != 'Cancelled'
-           " + date_clause + "
-           ORDER BY o.id"""
-    , params)
+        "SELECT o.id, o.created_at, u.name AS customer_name, u.email, "
+        "o.status, o.total, o.discount, o.coupon_code "
+        "FROM orders o JOIN users u ON u.id = o.user_id "
+        "WHERE o.status != 'Cancelled'" + date_clause + " ORDER BY o.id",
+        params,
+    )
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(("Order ID", "Date", "Customer", "Email", "Status",
