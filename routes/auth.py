@@ -1,4 +1,5 @@
 """Customer registration, login, logout and profile."""
+import re
 import sqlite3
 
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
@@ -90,12 +91,20 @@ def profile():
                 flash("Password changed.", "success")
                 return redirect(url_for("auth.profile"))
         else:
-            data = clean(request.form, "name", "phone")
-            errors = validate_profile(data)
+            data = clean(request.form, "name", "email", "phone")
+            data["email"] = data["email"].lower()
+            errors = validate_profile({"name": data["name"], "phone": data["phone"]})
+            if len(data["email"]) > 120 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", data["email"]):
+                errors.append("Enter a valid email address.")
             if not errors:
-                execute("UPDATE users SET name = ?, phone = ? WHERE id = ?",
-                        (data["name"], data["phone"], g.user["id"]))
-                flash("Profile updated.", "success")
-                return redirect(url_for("auth.profile"))
+                duplicate = query("SELECT 1 FROM users WHERE email = ? COLLATE NOCASE AND id != ?",
+                                  (data["email"], g.user["id"]), one=True)
+                if duplicate:
+                    errors.append("An account with this email already exists.")
+                else:
+                    execute("UPDATE users SET name = ?, email = ?, phone = ? WHERE id = ?",
+                            (data["name"], data["email"], data["phone"], g.user["id"]))
+                    flash("Profile updated.", "success")
+                    return redirect(url_for("auth.profile"))
         flash_all(errors)
     return render_template("account/profile.html")
