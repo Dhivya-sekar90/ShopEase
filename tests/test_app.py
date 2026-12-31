@@ -754,5 +754,42 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"No customers match this search", response.data)
         self.assertNotIn(b"asha@example.com", response.data)
 
+
+    def test_admin_stock_adjustment_is_audited_and_history_is_visible(self):
+        admin = self.admin()
+        before = self.row("SELECT stock FROM products WHERE id = 1")[0]
+        response = self.post("/admin/products/1/stock", {"stock": str(before + 7)}, client=admin)
+        self.assertEqual(response.status_code, 200)
+        record = self.row(
+            "SELECT product_id, admin_user_id, previous_stock, new_stock "
+            "FROM product_stock_history WHERE product_id = 1 ORDER BY id DESC"
+        )
+        self.assertEqual(record["previous_stock"], before)
+        self.assertEqual(record["new_stock"], before + 7)
+        self.assertEqual(record["admin_user_id"], 1)
+        history = admin.get("/admin/products/1/stock-history")
+        self.assertEqual(history.status_code, 200)
+        self.assertIn(b"Stock history", history.data)
+        self.assertIn(str(before + 7).encode(), history.data)
+
+    def test_stock_history_is_admin_only_and_unknown_products_return_404(self):
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/admin/products/1/stock-history").status_code, 302)
+        customer = self.app.test_client()
+        self.register(client=customer)
+        self.login(client=customer)
+        self.assertEqual(customer.get("/admin/products/1/stock-history").status_code, 403)
+        admin = self.admin()
+        self.assertEqual(admin.get("/admin/products/9999/stock-history").status_code, 404)
+
+    def test_invalid_stock_adjustment_does_not_create_audit_record(self):
+        admin = self.admin()
+        before = self.row("SELECT stock FROM products WHERE id = 1")[0]
+        response = self.post("/admin/products/1/stock", {"stock": "-1"}, client=admin)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(self.row("SELECT id FROM product_stock_history"))
+        self.assertEqual(self.row("SELECT stock FROM products WHERE id = 1")[0], before)
+
+
 if __name__ == "__main__":
     unittest.main()

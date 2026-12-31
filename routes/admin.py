@@ -227,12 +227,44 @@ def update_stock(product_id):
     stock = parse_int(request.form.get("stock", ""), 0, 100000)
     if stock is None:
         flash("Stock must be a whole number from 0 to 100000.", "danger")
-    elif execute("UPDATE products SET stock = ? WHERE id = ?", (stock, product_id)).rowcount:
-        name = query("SELECT name FROM products WHERE id = ?", (product_id,), one=True)["name"]
-        flash(f"Stock updated: {name} now has {stock}.", "success")
+        return redirect(url_for("admin.products"))
+
+    db = get_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        product = db.execute(
+            "SELECT name, stock FROM products WHERE id = ?", (product_id,)
+        ).fetchone()
+        if product is None:
+            abort(404)
+        previous_stock = product["stock"]
+        if stock != previous_stock:
+            db.execute("UPDATE products SET stock = ? WHERE id = ?", (stock, product_id))
+            db.execute(
+                "INSERT INTO product_stock_history "
+                "(product_id, admin_user_id, previous_stock, new_stock) VALUES (?, ?, ?, ?)",
+                (product_id, g.user["id"], previous_stock, stock),
+            )
+    if stock != previous_stock:
+        flash(f"Stock updated: {product['name']} changed from {previous_stock} to {stock}.", "success")
     else:
-        abort(404)
+        flash(f"No stock change was needed for {product['name']}.", "info")
     return redirect(url_for("admin.products"))
+
+
+@bp.route("/products/<int:product_id>/stock-history")
+@admin_required
+def stock_history(product_id):
+    product = query("SELECT id, name, stock FROM products WHERE id = ?", (product_id,), one=True)
+    if product is None:
+        abort(404)
+    history = query(
+        "SELECT h.previous_stock, h.new_stock, h.created_at, u.name AS admin_name "
+        "FROM product_stock_history h JOIN users u ON u.id = h.admin_user_id "
+        "WHERE h.product_id = ? ORDER BY h.id DESC",
+        (product_id,),
+    )
+    return render_template("admin/stock_history.html", product=product, history=history)
 
 
 @bp.post("/products/<int:product_id>/toggle")
