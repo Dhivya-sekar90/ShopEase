@@ -2,7 +2,15 @@
 {% from "macros.html" import csrf, product_card %}
 {% block title %}Wishlist{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Your wishlist</h1>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h1 class="h3 mb-0">Your wishlist</h1>
+  {% if products %}
+  <form method="post" action="{{ url_for('wishlist.clear') }}" onsubmit="return confirm('Remove all items from your wishlist?');">
+    {{ csrf() }}
+    <button class="btn btn-outline-danger btn-sm" type="submit">Clear wishlist</button>
+  </form>
+  {% endif %}
+</div>
 <div class="row g-4">
   {% for p in products %}
     {% if p['is_active'] %}{{ product_card(p, wishlist_ids, true) }}
