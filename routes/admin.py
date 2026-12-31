@@ -405,6 +405,19 @@ def toggle_coupon(coupon_id):
 def orders():
     status = request.args.get("status", "")
     search = request.args.get("q", "").strip()[:80]
+    start_date = request.args.get("from_date", "").strip()
+    end_date = request.args.get("to_date", "").strip()
+    try:
+        if start_date and date.fromisoformat(start_date).isoformat() != start_date:
+            raise ValueError
+        if end_date and date.fromisoformat(end_date).isoformat() != end_date:
+            raise ValueError
+        if start_date and end_date and start_date > end_date:
+            raise ValueError
+    except ValueError:
+        flash("Enter valid order date filters and ensure the start date is not after the end date.", "warning")
+        start_date = end_date = ""
+
     sql = "SELECT o.*, u.name AS customer, u.email AS customer_email FROM orders o JOIN users u ON u.id = o.user_id"
     clauses = []
     params = []
@@ -420,10 +433,17 @@ def orders():
         if search.isdecimal():
             clauses.append("o.id = ?")
             params.append(int(search))
+    if start_date:
+        clauses.append("date(o.created_at) >= date(?)")
+        params.append(start_date)
+    if end_date:
+        clauses.append("date(o.created_at) <= date(?)")
+        params.append(end_date)
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
     rows = query(sql + " ORDER BY o.id DESC", params)
-    return render_template("admin/orders.html", orders=rows, status=status, search=search)
+    return render_template("admin/orders.html", orders=rows, status=status, search=search,
+                           start_date=start_date, end_date=end_date)
 
 
 @bp.route("/orders/<int:order_id>")
