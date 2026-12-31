@@ -691,5 +691,35 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("'=1+1", response.get_data(as_text=True))
 
 
+
+    def test_admin_can_search_customers_by_name_email_and_phone(self):
+        self.register("asha@example.com")
+        self.register("ravi@example.com")
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE users SET name = ?, phone = ? WHERE email = ?",
+                    ("Ravi Kumar", "9123456780", "ravi@example.com"))
+
+        admin = self.admin()
+        by_name = admin.get("/admin/customers?q=Ravi")
+        self.assertIn(b"ravi@example.com", by_name.data)
+        self.assertNotIn(b"asha@example.com", by_name.data)
+
+        by_email = admin.get("/admin/customers?q=asha%40example.com")
+        self.assertIn(b"asha@example.com", by_email.data)
+        self.assertNotIn(b"ravi@example.com", by_email.data)
+
+        by_phone = admin.get("/admin/customers?q=9123456780")
+        self.assertIn(b"ravi@example.com", by_phone.data)
+        self.assertNotIn(b"asha@example.com", by_phone.data)
+
+    def test_customer_search_treats_like_wildcards_as_literal_text(self):
+        self.register("asha@example.com")
+        admin = self.admin()
+        response = admin.get("/admin/customers?q=%25")
+        self.assertIn(b"No customers match this search", response.data)
+        self.assertNotIn(b"asha@example.com", response.data)
+
+
 if __name__ == "__main__":
     unittest.main()
