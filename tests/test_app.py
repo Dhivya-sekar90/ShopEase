@@ -754,5 +754,70 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"No customers match this search", response.data)
         self.assertNotIn(b"asha@example.com", response.data)
 
+
+    def test_admin_order_date_filters_apply_inclusive_range(self):
+        self.order(quantity=1)
+        first = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"]
+        self.order(quantity=1)
+        second = self.row("SELECT created_at FROM orders WHERE id = 2")["created_at"]
+        admin = self.admin()
+
+        response = admin.get(f"/admin/orders?from_date={first[:10]}&to_date={first[:10]}")
+        self.assertIn(b"#1", response.data)
+        self.assertNotIn(b"#2", response.data)
+
+        response = admin.get(f"/admin/orders?from_date={second[:10]}&to_date={second[:10]}")
+        self.assertIn(b"#2", response.data)
+
+    def test_admin_order_date_filters_combine_with_status_and_search(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        admin = self.admin()
+        response = admin.get(
+            f"/admin/orders?status=Pending&q=Asha&from_date={created}&to_date={created}"
+        )
+        self.assertIn(b"#1", response.data)
+        self.assertIn(b"Pending", response.data)
+        empty = admin.get(
+            f"/admin/orders?status=Cancelled&q=Asha&from_date={created}&to_date={created}"
+        )
+        self.assertIn(b"No orders found", empty.data)
+
+
+
+    def test_invalid_or_reversed_order_date_filters_are_ignored_safely(self):
+        self.order(quantity=1)
+        admin = self.admin()
+
+        invalid = admin.get("/admin/orders?from_date=2026-02-30&to_date=2026-03-01")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Enter valid order date filters", invalid.data)
+        self.assertIn(b"#1", invalid.data)
+
+        reversed_range = admin.get("/admin/orders?from_date=2026-12-31&to_date=2026-01-01")
+        self.assertEqual(reversed_range.status_code, 200)
+        self.assertIn(b"Enter valid order date filters", reversed_range.data)
+        self.assertIn(b"#1", reversed_range.data)
+
+    def test_order_date_filter_values_are_preserved_in_form(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        response = self.admin().get(f"/admin/orders?from_date={created}&to_date={created}")
+        self.assertIn(f'value="{created}"'.encode(), response.data)
+        self.assertIn(b"Clear dates", response.data)
+
+
+
+    def test_admin_order_date_filter_supports_open_ended_ranges(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        admin = self.admin()
+
+        from_only = admin.get(f"/admin/orders?from_date={created}")
+        self.assertIn(b"#1", from_only.data)
+        to_only = admin.get(f"/admin/orders?to_date={created}")
+        self.assertIn(b"#1", to_only.data)
+
+
 if __name__ == "__main__":
     unittest.main()
