@@ -882,6 +882,7 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+
     def test_customer_order_history_filters_by_status_and_order_number(self):
         self.order(quantity=1)
         self.order(quantity=2)
@@ -943,6 +944,46 @@ class ShopEaseTest(unittest.TestCase):
         oversized = other.get("/orders?q=99999999999999999999")
         self.assertEqual(oversized.status_code, 200)
         self.assertIn(b"No orders match these filters", oversized.data)
+=======
+    def test_admin_sales_date_filter_limits_report_to_selected_day(self):
+        self.order(quantity=1)
+        first_date = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        self.order(quantity=1)
+        admin = self.admin()
+        response = admin.get(
+            f"/admin/sales?from_date={first_date}&to_date={first_date}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(first_date.encode(), response.data)
+        self.assertIn(b"Apply dates", response.data)
+
+    def test_admin_sales_date_filter_rejects_invalid_and_reversed_ranges(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        invalid = admin.get("/admin/sales?from_date=2026-02-30&to_date=2026-03-01")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Enter valid sales dates", invalid.data)
+        reversed_range = admin.get("/admin/sales?from_date=2026-12-31&to_date=2026-01-01")
+        self.assertEqual(reversed_range.status_code, 200)
+        self.assertIn(b"Enter valid sales dates", reversed_range.data)
+
+    def test_admin_sales_csv_export_uses_selected_date_range(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        response = self.admin().get(
+            f"/admin/sales/export?from_date={created}&to_date={created}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("asha@example.com", response.get_data(as_text=True))
+
+    def test_admin_sales_date_filter_supports_one_sided_ranges(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        admin = self.admin()
+        self.assertEqual(admin.get(f"/admin/sales?from_date={created}").status_code, 200)
+        self.assertEqual(admin.get(f"/admin/sales?to_date={created}").status_code, 200)
+
 
 
 if __name__ == "__main__":
