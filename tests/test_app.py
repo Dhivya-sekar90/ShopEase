@@ -754,5 +754,35 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"No customers match this search", response.data)
         self.assertNotIn(b"asha@example.com", response.data)
 
+
+    def test_admin_order_date_filters_apply_inclusive_range(self):
+        self.order(quantity=1)
+        first = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"]
+        self.order(quantity=1)
+        second = self.row("SELECT created_at FROM orders WHERE id = 2")["created_at"]
+        admin = self.admin()
+
+        response = admin.get(f"/admin/orders?from_date={first[:10]}&to_date={first[:10]}")
+        self.assertIn(b"#1", response.data)
+        self.assertNotIn(b"#2", response.data)
+
+        response = admin.get(f"/admin/orders?from_date={second[:10]}&to_date={second[:10]}")
+        self.assertIn(b"#2", response.data)
+
+    def test_admin_order_date_filters_combine_with_status_and_search(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        admin = self.admin()
+        response = admin.get(
+            f"/admin/orders?status=Pending&q=Asha&from_date={created}&to_date={created}"
+        )
+        self.assertIn(b"#1", response.data)
+        self.assertIn(b"Pending", response.data)
+        empty = admin.get(
+            f"/admin/orders?status=Cancelled&q=Asha&from_date={created}&to_date={created}"
+        )
+        self.assertIn(b"No orders found", empty.data)
+
+
 if __name__ == "__main__":
     unittest.main()
