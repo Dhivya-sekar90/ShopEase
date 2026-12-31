@@ -446,9 +446,19 @@ def _filtered_admin_orders():
 @admin_required
 def orders():
     sql, params, status, search, start_date, end_date = _filtered_admin_orders()
-    rows = query(sql, params)
-    return render_template("admin/orders.html", orders=rows, status=status, search=search,
-                           start_date=start_date, end_date=end_date)
+    page = parse_int(request.args.get("page", "1"), 1, 10**9) or 1
+    per_page = 20
+    total = query(
+        f"SELECT COUNT(*) AS total FROM ({sql}) AS filtered_orders", params, one=True
+    )["total"]
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    page = min(page, total_pages)
+    rows = query(sql + " LIMIT ? OFFSET ?", params + [per_page, (page - 1) * per_page])
+    return render_template(
+        "admin/orders.html", orders=rows, status=status, search=search,
+        start_date=start_date, end_date=end_date, page=page,
+        total_pages=total_pages, total_orders=total,
+    )
 
 
 @bp.route("/orders/export")
