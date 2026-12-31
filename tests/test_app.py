@@ -883,6 +883,58 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+    def test_notification_inbox_filters_unread_and_read_items(self):
+        self.register()
+        user_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 0)",
+                    (user_id, "Unread notice", "Please review this update."))
+            execute("INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 1)",
+                    (user_id, "Read notice", "This update was already read."))
+        client = self.app.test_client()
+        self.login(client=client)
+
+        unread = client.get("/notifications?view=unread")
+        self.assertIn(b"Unread notice", unread.data)
+        self.assertNotIn(b"Read notice", unread.data)
+        read = client.get("/notifications?view=read")
+        self.assertIn(b"Read notice", read.data)
+        self.assertNotIn(b"Unread notice", read.data)
+        all_items = client.get("/notifications")
+        self.assertIn(b"Unread notice", all_items.data)
+        self.assertIn(b"Read notice", all_items.data)
+
+
+
+    def test_notification_filter_defaults_to_all_for_invalid_values(self):
+        self.register()
+        user_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                    (user_id, "Private notice", "Only this customer should see it."))
+        client = self.app.test_client()
+        self.login(client=client)
+        invalid = client.get("/notifications?view=unexpected")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Private notice", invalid.data)
+        self.assertIn(b"All", invalid.data)
+
+    def test_notification_filter_does_not_expose_another_customers_items(self):
+        self.register()
+        owner_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                    (owner_id, "Asha private notice", "Private message."))
+        other = self.app.test_client()
+        self.register("other@example.com", client=other)
+        self.login("other@example.com", client=other)
+        response = other.get("/notifications?view=all")
+        self.assertNotIn(b"Asha private notice", response.data)
+=======
+
     def test_customer_order_history_filters_by_status_and_order_number(self):
         self.order(quantity=1)
         self.order(quantity=2)
@@ -983,6 +1035,7 @@ class ShopEaseTest(unittest.TestCase):
         admin = self.admin()
         self.assertEqual(admin.get(f"/admin/sales?from_date={created}").status_code, 200)
         self.assertEqual(admin.get(f"/admin/sales?to_date={created}").status_code, 200)
+
 
 
 
