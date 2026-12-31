@@ -129,9 +129,8 @@ def export_customers():
 
 # ---------------------------------------------------------------- Products
 
-@bp.route("/products")
-@admin_required
-def products():
+def _filtered_admin_products():
+    """Return the inventory rows selected by the product page's view and search."""
     rows = query(
         "SELECT p.*, c.name AS category_name FROM products p "
         "JOIN categories c ON c.id = p.category_id ORDER BY p.id DESC"
@@ -148,12 +147,23 @@ def products():
     if view not in filters:
         view = "all"
     search = request.args.get("q", "").strip()[:80]
+
     matching = [p for p in rows if filters[view](p) and search.casefold() in p["name"].casefold()]
     per_page = 20
     total = len(matching)
     total_pages = max(1, (total + per_page - 1) // per_page)
     page = min(parse_int(request.args.get("page", "1"), 1, 10**9) or 1, total_pages)
     shown = matching[(page - 1) * per_page:page * per_page]
+=======
+    shown = [p for p in rows if filters[view](p) and search.casefold() in p["name"].casefold()]
+    return shown, counts, view, search
+
+
+@bp.route("/products")
+@admin_required
+def products():
+    shown, counts, view, search = _filtered_admin_products()
+
     return render_template("admin/products.html", products=shown, low_stock=LOW_STOCK,
                            counts=counts, view=view, search=search, page=page,
                            total_pages=total_pages, total_products=total)
@@ -281,14 +291,8 @@ def delete_product(product_id):
 @bp.route("/products/export")
 @admin_required
 def export_inventory():
-    """Download the complete product inventory for authorised administrators."""
-    rows = query(
-        """SELECT p.id, p.name, c.name AS category_name, p.price, p.stock,
-                  p.discount_percent, p.is_active
-           FROM products p
-           JOIN categories c ON c.id = p.category_id
-           ORDER BY p.id"""
-    )
+    """Download the currently selected product inventory for administrators."""
+    rows, _counts, _view, _search = _filtered_admin_products()
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(("Product ID", "Product", "Category", "Price (INR)",

@@ -152,6 +152,7 @@ class InventoryViewTest(ImprovementTest):
         self.assertIn(b"Smart Watch", admin.get("/admin/products?q=smart").data)
         self.assertIn(b"No products match", admin.get("/admin/products?q=zzz").data)
 
+
 class ProductPaginationTest(ImprovementTest):
     def test_product_list_paginates_and_preserves_view_and_search(self):
         from werkzeug.security import generate_password_hash
@@ -181,6 +182,28 @@ class ProductPaginationTest(ImprovementTest):
         self.assertIn(b"Page 1 of 1", invalid.data)
         out_of_range = admin.get("/admin/products?page=999999")
         self.assertIn(b"Page 1 of 1", out_of_range.data)
+=======
+class InventoryExportFilterTest(ImprovementTest):
+    def test_inventory_export_obeys_stock_view_filter(self):
+        admin = self.admin()
+        response = admin.get("/admin/products/export?view=out")
+        self.assertEqual(response.status_code, 200)
+        csv_text = response.get_data(as_text=True)
+        self.assertIn("Training Football", csv_text)
+        self.assertNotIn("Smart Watch", csv_text)
+
+    def test_inventory_export_combines_view_and_name_search(self):
+        admin = self.admin()
+        response = admin.get("/admin/products/export?view=out&q=Training")
+        csv_text = response.get_data(as_text=True)
+        self.assertIn("Training Football", csv_text)
+        self.assertNotIn("Smart Watch", csv_text)
+        empty = admin.get("/admin/products/export?view=out&q=Smart")
+        self.assertEqual(
+            empty.get_data(as_text=True).splitlines(),
+            ["Product ID,Product,Category,Price (INR),Stock,Discount (%),Status"],
+        )
+
 
 
 class OrderStatusTest(ImprovementTest):
