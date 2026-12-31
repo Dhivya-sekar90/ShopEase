@@ -926,5 +926,24 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"#1", response.data)
 
 
+
+    def test_customer_order_history_is_private_and_handles_oversized_ids(self):
+        self.order(quantity=1)
+        first = self.app.test_client()
+        self.login(client=first)
+        own = first.get("/orders")
+        self.assertIn(b"#1", own.data)
+
+        other = self.app.test_client()
+        self.register("other@example.com", client=other)
+        self.login("other@example.com", client=other)
+        hidden = other.get("/orders?q=1")
+        self.assertEqual(hidden.status_code, 200)
+        self.assertIn(b"No orders match these filters", hidden.data)
+        oversized = other.get("/orders?q=99999999999999999999")
+        self.assertEqual(oversized.status_code, 200)
+        self.assertIn(b"No orders match these filters", oversized.data)
+
+
 if __name__ == "__main__":
     unittest.main()
