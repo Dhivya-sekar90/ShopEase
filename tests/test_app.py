@@ -807,5 +807,17 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"Clear dates", response.data)
 
 
+
+    def test_admin_order_date_filter_supports_open_ended_ranges(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        admin = self.admin()
+
+        from_only = admin.get(f"/admin/orders?from_date={created}")
+        self.assertIn(b"#1", from_only.data)
+        to_only = admin.get(f"/admin/orders?to_date={created}")
+        self.assertIn(b"#1", to_only.data)
+
+
 if __name__ == "__main__":
     unittest.main()
