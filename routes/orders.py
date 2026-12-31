@@ -265,11 +265,72 @@ def history():
     return render_template("account/orders.html", orders=orders, status=status, search=search)
 
 
+@bp.route("/orders/export")
+@customer_required
+def export_history():
+    """Export only the signed-in customer's order history and active filters."""
+    import csv
+    import io
+    status = request.args.get("status", "").strip()
+    allowed = ("Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered", "Cancelled")
+    search = request.args.get("q", "").strip()[:20]
+    clauses = ["o.user_id = ?"]
+    params = [g.user["id"]]
+    if status in allowed:
+        clauses.append("o.status = ?")
+        params.append(status)
+    if search.isdecimal() and int(search) <= 2**63 - 1:
+        clauses.append("o.id = ?")
+        params.append(int(search))
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Order ID", "Placed", "Status", "Total (INR)", "Items"))
+    rows = query(
+        "SELECT o.id, o.created_at, o.status, o.total, "
+        "COALESCE(SUM(i.quantity), 0) AS item_count FROM orders o "
+        "LEFT JOIN order_items i ON i.order_id = o.id WHERE " + " AND ".join(clauses) +
+        " GROUP BY o.id ORDER BY o.id DESC", params)
+    for row in rows:
+        writer.writerow((row["id"], row["created_at"], row["status"],
+                         f'{row["total"] / 100:.2f}', row["item_count"]))
+    return Response(output.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=my-shopease-orders.csv"})
+
+
 @bp.route("/orders/<int:order_id>")
 @customer_required
 def detail(order_id):
     order, items = get_own_order(order_id)
     return render_template("account/order_detail.html", order=order, items=items)
+
+
+@bp.post("/orders/<int:order_id>/reorder")
+@customer_required
+def reorder(order_id):
+    """Add available items from an owned past order to the current cart."""
+    order, items = get_own_order(order_id)
+    from routes.cart import add_to_cart
+    added = 0
+    unavailable = []
+    for item in items:
+        product = query("SELECT id, name, stock, is_active FROM products WHERE id = ?",
+                        (item["product_id"],), one=True)
+        if product is None or not product["is_active"] or product["stock"] < 1:
+            unavailable.append(item["product_name"])
+            continue
+        quantity = min(item["quantity"], product["stock"], 10)
+        success, current = add_to_cart(g.user["id"], item["product_id"], quantity)
+        if success:
+            added += 1
+        else:
+            unavailable.append(item["product_name"])
+    if added:
+        flash(f"Added {added} available item(s) from order #{order_id} to your cart.", "success")
+    if unavailable:
+        flash("Unavailable or stock-limited items: " + ", ".join(unavailable), "warning")
+    if not added:
+        flash("No items from this order could be added.", "info")
+    return redirect(url_for("cart.view_cart"))
 
 
 @bp.route("/orders/<int:order_id>/invoice")

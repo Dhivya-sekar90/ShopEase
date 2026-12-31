@@ -9,6 +9,7 @@
 {{ order_summary(order, items) }}
 <div class="mt-3 d-flex flex-wrap gap-2">
   <a class="btn btn-outline-brand" href="{{ url_for('orders.invoice', order_id=order['id']) }}">Download invoice</a>
+  <form method="post" action="{{ url_for('orders.reorder', order_id=order['id']) }}">{{ csrf() }}<button class="btn btn-brand" type="submit">Buy these items again</button></form>
   {% if order['status'] in ('Pending', 'Confirmed') %}
   <form method="post" action="{{ url_for('orders.cancel_order', order_id=order['id']) }}"
         onsubmit="return confirm('Are you sure you want to cancel this order?');">

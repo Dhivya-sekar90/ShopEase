@@ -3,6 +3,7 @@
 {% block title %}My Orders{% endblock %}
 {% block content %}
 <h1 class="h3 mb-3">My orders</h1>
+<div class="d-flex justify-content-end mb-3"><a class="btn btn-outline-brand" href="{{ url_for('orders.export_history', status=status, q=search) }}">Export my orders CSV</a></div>
 <form method="get" class="row g-2 align-items-end mb-3" aria-label="Filter your orders">
   <div class="col-sm-5 col-md-4">
     <label class="form-label" for="order-status-filter">Order status</label>

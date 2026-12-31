@@ -206,6 +206,41 @@ class InventoryExportFilterTest(ImprovementTest):
 
 
 
+class CustomerEmailProfileTest(ImprovementTest):
+    def test_customer_can_update_email_and_duplicate_is_rejected(self):
+        self.shopper()
+        page = self.post("/profile", {"action": "details", "name": "Test Shopper",
+                                      "email": "NEW@example.com", "phone": "9876543210"})
+        self.assertIn(b"Profile updated", page.data)
+        self.assertEqual(self.row("SELECT email FROM users WHERE id = 1")[0], "new@example.com")
+        other = self.app.test_client()
+        self.register("other@example.com", other)
+        self.login("other@example.com", other)
+        response = other.post("/profile", data={"action": "details", "name": "Other Shopper",
+                                                "email": "new@example.com", "phone": "9876543211"})
+        self.assertIn(b"already exists", response.data)
+        self.assertEqual(self.row("SELECT email FROM users WHERE id = 2")[0], "other@example.com")
+
+
+class CustomerReorderTest(ImprovementTest):
+    def test_customer_can_reorder_owned_available_items(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": "249900"})
+        response = self.post("/orders/1/reorder")
+        self.assertIn(b"Added 1 available item", response.data)
+        self.assertEqual(self.row("SELECT quantity FROM cart_items")[0], 1)
+
+    def test_customer_cannot_reorder_another_customers_order(self):
+        self.shopper()
+        self.post("/cart/add/1", {"quantity": "1"})
+        self.post("/checkout", {**ADDRESS, "expected_total": "249900"})
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        self.assertEqual(other.post("/orders/1/reorder").status_code, 404)
+
+
 class OrderStatusTest(ImprovementTest):
     def test_stale_and_skipped_changes_are_rejected(self):
         self.shopper()

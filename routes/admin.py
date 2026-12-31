@@ -83,14 +83,22 @@ def customers():
     )["total"]
     pages = max(1, -(-total // per_page))
     page = min(page, pages)
+    sort = request.args.get("sort", "newest").strip().lower()
+    ordering = {
+        "newest": "u.id DESC",
+        "name": "u.name COLLATE NOCASE ASC, u.id DESC",
+        "orders": "order_count DESC, u.id DESC",
+    }
+    if sort not in ordering:
+        sort = "newest"
     rows = query(
         "SELECT u.id, u.name, u.email, u.phone, u.created_at, COUNT(o.id) AS order_count "
         "FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE " + where +
-        " GROUP BY u.id ORDER BY u.id DESC LIMIT ? OFFSET ?",
+        " GROUP BY u.id ORDER BY " + ordering[sort] + " LIMIT ? OFFSET ?",
         params + [per_page, (page - 1) * per_page],
     )
     return render_template("admin/customers.html", customers=rows, search=search,
-                           page=page, pages=pages, total=total)
+                           page=page, pages=pages, total=total, sort=sort)
 
 @bp.route("/customers/export")
 @admin_required
@@ -259,6 +267,54 @@ def update_stock(product_id):
         flash(f"Stock updated: {name} now has {stock}.", "success")
     else:
         abort(404)
+    return redirect(url_for("admin.products"))
+
+
+@bp.post("/products/bulk-stock")
+@admin_required
+def bulk_stock_update():
+    """Validate every requested stock change before applying the batch."""
+    raw = request.form.get("stock_updates", "")
+    updates = []
+    errors = []
+    for line_number, line in enumerate(raw.splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split(":")
+        if len(parts) != 2:
+            errors.append(f"Line {line_number}: use product_id:stock.")
+            continue
+        product_id = parse_int(parts[0], 1, 2**31 - 1)
+        stock = parse_int(parts[1], 0, 100000)
+        if product_id is None or stock is None:
+            errors.append(f"Line {line_number}: enter a valid product ID and stock (0-100000).")
+        elif any(existing[0] == product_id for existing in updates):
+            errors.append(f"Line {line_number}: product ID {product_id} is duplicated.")
+        else:
+            updates.append((product_id, stock))
+    if not updates:
+        errors.append("Enter at least one stock update.")
+    if len(updates) > 100:
+        errors.append("A batch can contain at most 100 products.")
+    if not errors:
+        db = get_db()
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            found = {row["id"] for row in db.execute(
+                "SELECT id FROM products WHERE id IN (" + ",".join("?" for _ in updates) + ")",
+                [item[0] for item in updates]).fetchall()}
+            missing = [str(product_id) for product_id, _ in updates if product_id not in found]
+            if missing:
+                errors.append("Unknown product ID(s): " + ", ".join(missing))
+            else:
+                db.executemany("UPDATE products SET stock = ? WHERE id = ?",
+                               [(stock, product_id) for product_id, stock in updates])
+    if errors:
+        for message in errors:
+            flash(message, "danger")
+    else:
+        flash(f"Stock updated for {len(updates)} product(s).", "success")
     return redirect(url_for("admin.products"))
 
 
