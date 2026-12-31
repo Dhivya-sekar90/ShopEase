@@ -75,6 +75,40 @@ def customers():
     )
     return render_template("admin/customers.html", customers=rows)
 
+@bp.route("/customers/export")
+@admin_required
+def export_customers():
+    """Download customer contact and order summary data for administrators."""
+    rows = query(
+        """SELECT u.id, u.name, u.email, u.phone, u.created_at,
+                  COUNT(o.id) AS order_count
+           FROM users u
+           LEFT JOIN orders o ON o.user_id = u.id
+           WHERE u.role = 'customer'
+           GROUP BY u.id
+           ORDER BY u.id DESC"""
+    )
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Customer ID", "Name", "Email", "Phone", "Joined",
+                     "Order Count"))
+
+    def safe_cell(value):
+        value = "" if value is None else str(value)
+        if value.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return "'" + value
+        return value
+
+    for row in rows:
+        writer.writerow(safe_cell(row[key]) for key in
+                        ("id", "name", "email", "phone", "created_at", "order_count"))
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=shopease-customers.csv"},
+    )
+
 
 # ---------------------------------------------------------------- Products
 
