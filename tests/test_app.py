@@ -784,5 +784,28 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"No orders found", empty.data)
 
 
+
+    def test_invalid_or_reversed_order_date_filters_are_ignored_safely(self):
+        self.order(quantity=1)
+        admin = self.admin()
+
+        invalid = admin.get("/admin/orders?from_date=2026-02-30&to_date=2026-03-01")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Enter valid order date filters", invalid.data)
+        self.assertIn(b"#1", invalid.data)
+
+        reversed_range = admin.get("/admin/orders?from_date=2026-12-31&to_date=2026-01-01")
+        self.assertEqual(reversed_range.status_code, 200)
+        self.assertIn(b"Enter valid order date filters", reversed_range.data)
+        self.assertIn(b"#1", reversed_range.data)
+
+    def test_order_date_filter_values_are_preserved_in_form(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        response = self.admin().get(f"/admin/orders?from_date={created}&to_date={created}")
+        self.assertIn(f'value="{created}"'.encode(), response.data)
+        self.assertIn(b"Clear dates", response.data)
+
+
 if __name__ == "__main__":
     unittest.main()
