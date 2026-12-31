@@ -658,7 +658,6 @@ class ShopEaseTest(unittest.TestCase):
         response = self.post("/wishlist/clear", client=self.app.test_client(), follow=False)
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.headers["Location"])
-=======
     def test_admin_can_export_product_inventory_csv(self):
         guest = self.app.test_client()
         response = guest.get("/admin/products/export")
