@@ -66,3 +66,15 @@ def move_to_cart(product_id):
     execute("DELETE FROM wishlist WHERE user_id = ? AND product_id = ?", (g.user["id"], product_id))
     flash(f"{item['name']} moved to your cart.", "success")
     return redirect(back)
+
+
+@bp.post("/clear")
+@customer_required
+def clear():
+    """Remove only the signed-in customer's saved wishlist items."""
+    removed = execute("DELETE FROM wishlist WHERE user_id = ?", (g.user["id"],)).rowcount
+    if removed:
+        flash(f"Removed {removed} item(s) from your wishlist.", "info")
+    else:
+        flash("Your wishlist is already empty.", "info")
+    return redirect(url_for("wishlist.view_wishlist"))

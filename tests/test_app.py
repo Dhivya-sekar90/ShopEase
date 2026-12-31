@@ -599,6 +599,7 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn("Retry-After", blocked.headers)
 
 
+
     def test_admin_can_export_customer_csv_and_customers_cannot(self):
         guest = self.app.test_client()
         self.assertEqual(guest.get("/admin/customers/export").status_code, 302)
@@ -625,6 +626,71 @@ class ShopEaseTest(unittest.TestCase):
                     ("=1+1", "asha@example.com"))
         csv_text = self.admin().get("/admin/customers/export").get_data(as_text=True)
         self.assertIn("'=1+1", csv_text)
+
+    def test_customer_can_clear_their_wishlist(self):
+        self.register()
+        self.login()
+        self.post("/wishlist/add/1")
+        self.post("/wishlist/add/2")
+        self.assertEqual(self.row("SELECT COUNT(*) FROM wishlist")[0], 2)
+
+        response = self.post("/wishlist/clear")
+        self.assertIn(b"Removed 2 item(s)", response.data)
+        self.assertEqual(self.row("SELECT COUNT(*) FROM wishlist")[0], 0)
+        self.assertIn(b"Your wishlist is empty", self.client.get("/wishlist/").data)
+
+    def test_clearing_wishlist_does_not_affect_another_customer(self):
+        self.register()
+        self.login()
+        self.post("/wishlist/add/1")
+
+        other = self.app.test_client()
+        self.register("ravi@example.com", other)
+        self.login("ravi@example.com", other)
+        self.post("/wishlist/add/2", client=other)
+
+        self.post("/wishlist/clear")
+        rows = self.row("SELECT user_id, product_id FROM wishlist")
+        self.assertEqual(rows["product_id"], 2)
+        self.assertEqual(rows["user_id"], 3)
+
+    def test_wishlist_clear_requires_customer_login(self):
+        response = self.post("/wishlist/clear", client=self.app.test_client(), follow=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers["Location"])
+=======
+    def test_admin_can_export_product_inventory_csv(self):
+        guest = self.app.test_client()
+        response = guest.get("/admin/products/export")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
+        customer = self.app.test_client()
+        self.register(client=customer)
+        self.login(client=customer)
+        self.assertEqual(customer.get("/admin/products/export").status_code, 403)
+
+        response = self.admin().get("/admin/products/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("attachment; filename=shopease-inventory.csv",
+                      response.headers["Content-Disposition"])
+        lines = response.get_data(as_text=True).splitlines()
+        self.assertEqual(
+            lines[0],
+            "Product ID,Product,Category,Price (INR),Stock,Discount (%),Status"
+        )
+        self.assertIn("Yoga Mat", response.get_data(as_text=True))
+        self.assertIn("Active", response.get_data(as_text=True))
+
+    def test_inventory_csv_escapes_spreadsheet_formulas(self):
+        admin = self.admin()
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE products SET name = ? WHERE id = ?", ("=1+1", 1))
+        response = admin.get("/admin/products/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("'=1+1", response.get_data(as_text=True))
 
 
 if __name__ == "__main__":
