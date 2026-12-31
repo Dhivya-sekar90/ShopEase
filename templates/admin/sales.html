@@ -3,7 +3,19 @@
 {% block title %}Sales{% endblock %}
 {% block content %}
 <h1 class="h3 mb-3">Sales information</h1>
-<div class="mb-3"><a class="btn btn-outline-brand btn-sm" href="{{ url_for('admin.export_sales') }}">Export sales CSV</a></div>
+<form method="get" class="row g-2 align-items-end mb-3">
+  <div class="col-auto">
+    <label class="form-label" for="sales-from-date">From date</label>
+    <input class="form-control" id="sales-from-date" type="date" name="from_date" value="{{ start_date }}">
+  </div>
+  <div class="col-auto">
+    <label class="form-label" for="sales-to-date">To date</label>
+    <input class="form-control" id="sales-to-date" type="date" name="to_date" value="{{ end_date }}">
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-brand" type="submit">Apply dates</button></div>
+  {% if start_date or end_date %}<div class="col-auto"><a class="btn btn-outline-secondary" href="{{ url_for('admin.sales') }}">Clear dates</a></div>{% endif %}
+  <div class="col-auto"><a class="btn btn-outline-brand btn-sm" href="{{ url_for('admin.export_sales', from_date=start_date, to_date=end_date) }}">Export filtered sales CSV</a></div>
+</form>
 <div class="row g-3 mb-4">
   {% for label, value in [('Delivered sales', summary['delivered']|money), ('Awaiting delivery', summary['open_value']|money), ('Orders (not cancelled)', summary['valid_orders']), ('Average order value', summary['average']|round|int|money)] %}
   <div class="col-sm-6 col-lg-3"><div class="stat-card"><span>{{ label }}</span><strong>{{ value }}</strong></div></div>
