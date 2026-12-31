@@ -272,6 +272,35 @@ def detail(order_id):
     return render_template("account/order_detail.html", order=order, items=items)
 
 
+@bp.post("/orders/<int:order_id>/reorder")
+@customer_required
+def reorder(order_id):
+    """Add available items from an owned past order to the current cart."""
+    order, items = get_own_order(order_id)
+    from routes.cart import add_to_cart
+    added = 0
+    unavailable = []
+    for item in items:
+        product = query("SELECT id, name, stock, is_active FROM products WHERE id = ?",
+                        (item["product_id"],), one=True)
+        if product is None or not product["is_active"] or product["stock"] < 1:
+            unavailable.append(item["product_name"])
+            continue
+        quantity = min(item["quantity"], product["stock"], 10)
+        success, current = add_to_cart(g.user["id"], item["product_id"], quantity)
+        if success:
+            added += 1
+        else:
+            unavailable.append(item["product_name"])
+    if added:
+        flash(f"Added {added} available item(s) from order #{order_id} to your cart.", "success")
+    if unavailable:
+        flash("Unavailable or stock-limited items: " + ", ".join(unavailable), "warning")
+    if not added:
+        flash("No items from this order could be added.", "info")
+    return redirect(url_for("cart.view_cart"))
+
+
 @bp.route("/orders/<int:order_id>/invoice")
 @customer_required
 def invoice(order_id):
