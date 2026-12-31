@@ -23,6 +23,9 @@
   <div class="col-auto"><button class="btn btn-outline-brand" type="submit">Apply dates</button></div>
   {% if start_date or end_date %}<div class="col-auto"><a class="btn btn-outline-secondary" href="{{ url_for('admin.orders', status=status, q=search) }}">Clear dates</a></div>{% endif %}
 </form>
+<div class="d-flex flex-wrap justify-content-end mb-3">
+  <a class="btn btn-outline-brand" href="{{ url_for('admin.export_orders', status=status, q=search, from_date=start_date, to_date=end_date) }}">Export filtered orders CSV</a>
+</div>
 <div class="d-flex flex-wrap gap-2 mb-3">
   <a class="btn btn-sm {{ 'btn-brand' if not status else 'btn-outline-brand' }}" href="{{ url_for('admin.orders') }}">All</a>
   {% for s in ORDER_FLOW + ['Cancelled'] %}

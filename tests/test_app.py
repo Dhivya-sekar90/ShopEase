@@ -819,5 +819,67 @@ class ShopEaseTest(unittest.TestCase):
         self.assertIn(b"#1", to_only.data)
 
 
+
+    def test_admin_can_export_orders_csv_and_guests_cannot(self):
+        self.order(quantity=1)
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/admin/orders/export").status_code, 302)
+
+        response = self.admin().get("/admin/orders/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("attachment; filename=shopease-orders.csv",
+                      response.headers["Content-Disposition"])
+        rows = response.get_data(as_text=True).splitlines()
+        self.assertEqual(
+            rows[0],
+            "Order ID,Date,Customer,Email,Status,Total (paise),Discount (paise),Coupon"
+        )
+        self.assertIn("asha@example.com", rows[1])
+        self.assertIn("Pending", rows[1])
+
+    def test_admin_order_export_uses_the_same_status_and_customer_filters(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        pending = admin.get("/admin/orders/export?status=Pending&q=asha")
+        self.assertIn("asha@example.com", pending.get_data(as_text=True))
+        cancelled = admin.get("/admin/orders/export?status=Cancelled&q=asha")
+        self.assertEqual(
+            cancelled.get_data(as_text=True).splitlines(),
+            ["Order ID,Date,Customer,Email,Status,Total (paise),Discount (paise),Coupon"]
+        )
+
+    def test_admin_order_export_applies_inclusive_date_filters(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        response = self.admin().get(
+            f"/admin/orders/export?from_date={created}&to_date={created}"
+        )
+        self.assertIn("asha@example.com", response.get_data(as_text=True))
+
+    def test_admin_order_export_escapes_spreadsheet_formulas(self):
+        self.order(quantity=1)
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE users SET name = ? WHERE email = ?",
+                    ("=1+1", "asha@example.com"))
+        csv_text = self.admin().get("/admin/orders/export").get_data(as_text=True)
+        self.assertIn("'=1+1", csv_text)
+
+
+
+    def test_order_export_preserves_search_and_date_filter_validation(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+
+        valid = admin.get(f"/admin/orders/export?q=asha&from_date={created}&to_date={created}")
+        self.assertIn("asha@example.com", valid.get_data(as_text=True))
+
+        invalid = admin.get("/admin/orders/export?from_date=2026-02-30&to_date=2026-03-01")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn("asha@example.com", invalid.get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()
