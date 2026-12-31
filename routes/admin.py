@@ -425,8 +425,8 @@ def _filtered_admin_orders():
     else:
         status = ""
     if search:
-        term = search.replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
-        clauses.append("(u.name LIKE ? ESCAPE '\\\\\\\\' OR u.email LIKE ? ESCAPE '\\\\\\\\')")
+        term = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        clauses.append("(u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\')")
         params.extend([f"%{term}%"] * 2)
         if search.isdecimal():
             clauses.append("o.id = ?")
