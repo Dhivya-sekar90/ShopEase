@@ -724,5 +724,30 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+    def test_admin_can_search_orders_by_customer_and_order_id(self):
+        self.order(quantity=1)
+        admin = self.admin()
+
+        by_customer = admin.get("/admin/orders?q=Asha")
+        self.assertIn(b"#1", by_customer.data)
+        self.assertIn(b"Asha", by_customer.data)
+
+        by_order_id = admin.get("/admin/orders?q=1")
+        self.assertIn(b"#1", by_order_id.data)
+
+        no_match = admin.get("/admin/orders?q=not-found")
+        self.assertIn(b"No orders found", no_match.data)
+        self.assertNotIn(b"#1", no_match.data)
+
+    def test_order_search_preserves_status_filter(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        response = admin.get("/admin/orders?status=Pending&q=Asha")
+        self.assertIn(b"#1", response.data)
+        self.assertIn(b"Pending", response.data)
+        empty = admin.get("/admin/orders?status=Cancelled&q=Asha")
+        self.assertIn(b"No orders found", empty.data)
+
+
 if __name__ == "__main__":
     unittest.main()
