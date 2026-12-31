@@ -13,6 +13,11 @@
   </form>
   {% endif %}
 </div>
+<nav class="nav nav-pills gap-2 mb-3" aria-label="Filter notifications">
+  <a class="nav-link {{ 'active' if view == 'all' }}" href="{{ url_for('notifications.inbox', view='all') }}" {% if view == 'all' %}aria-current="page"{% endif %}>All</a>
+  <a class="nav-link {{ 'active' if view == 'unread' }}" href="{{ url_for('notifications.inbox', view='unread') }}" {% if view == 'unread' %}aria-current="page"{% endif %}>Unread</a>
+  <a class="nav-link {{ 'active' if view == 'read' }}" href="{{ url_for('notifications.inbox', view='read') }}" {% if view == 'read' %}aria-current="page"{% endif %}>Read</a>
+</nav>
 {% if not notifications %}
 <div class="empty">You have no notifications yet.</div>
 {% else %}
