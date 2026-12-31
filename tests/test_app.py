@@ -820,6 +820,7 @@ class ShopEaseTest(unittest.TestCase):
 
 
 
+
     def test_admin_sales_date_filters_scope_all_report_sections(self):
         self.order(quantity=1)
         first = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
@@ -830,6 +831,272 @@ class ShopEaseTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Orders (not cancelled)", response.data)
         self.assertIn(first.encode(), response.data)
+=======
+    def test_admin_can_export_orders_csv_and_guests_cannot(self):
+        self.order(quantity=1)
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/admin/orders/export").status_code, 302)
+
+        response = self.admin().get("/admin/orders/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn("attachment; filename=shopease-orders.csv",
+                      response.headers["Content-Disposition"])
+        rows = response.get_data(as_text=True).splitlines()
+        self.assertEqual(
+            rows[0],
+            "Order ID,Date,Customer,Email,Status,Total (paise),Discount (paise),Coupon"
+        )
+        self.assertIn("asha@example.com", rows[1])
+        self.assertIn("Pending", rows[1])
+
+    def test_admin_order_export_uses_the_same_status_and_customer_filters(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        pending = admin.get("/admin/orders/export?status=Pending&q=asha")
+        self.assertIn("asha@example.com", pending.get_data(as_text=True))
+        cancelled = admin.get("/admin/orders/export?status=Cancelled&q=asha")
+        self.assertEqual(
+            cancelled.get_data(as_text=True).splitlines(),
+            ["Order ID,Date,Customer,Email,Status,Total (paise),Discount (paise),Coupon"]
+        )
+
+    def test_admin_order_export_applies_inclusive_date_filters(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        response = self.admin().get(
+            f"/admin/orders/export?from_date={created}&to_date={created}"
+        )
+        self.assertIn("asha@example.com", response.get_data(as_text=True))
+
+    def test_admin_order_export_escapes_spreadsheet_formulas(self):
+        self.order(quantity=1)
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE users SET name = ? WHERE email = ?",
+                    ("=1+1", "asha@example.com"))
+        csv_text = self.admin().get("/admin/orders/export").get_data(as_text=True)
+        self.assertIn("'=1+1", csv_text)
+
+
+
+    def test_order_export_preserves_search_and_date_filter_validation(self):
+        self.order(quantity=1)
+        admin = self.admin()
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+
+        valid = admin.get(f"/admin/orders/export?q=asha&from_date={created}&to_date={created}")
+        self.assertIn("asha@example.com", valid.get_data(as_text=True))
+
+        invalid = admin.get("/admin/orders/export?from_date=2026-02-30&to_date=2026-03-01")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn("asha@example.com", invalid.get_data(as_text=True))
+
+
+
+    def test_admin_orders_paginate_and_preserve_filters(self):
+        for _ in range(22):
+            self.order(quantity=1)
+        admin = self.admin()
+
+        first = admin.get("/admin/orders?status=Pending&q=Asha")
+        self.assertEqual(first.status_code, 200)
+        self.assertIn(b"Page 1 of 2", first.data)
+        self.assertIn(b"Showing 20 of 22 orders", first.data)
+        self.assertIn(b"page=2", first.data)
+        self.assertIn(b"status=Pending", first.data)
+        self.assertIn(b"q=Asha", first.data)
+
+        second = admin.get("/admin/orders?status=Pending&q=Asha&page=2")
+        self.assertIn(b"Page 2 of 2", second.data)
+        self.assertIn(b"#2", second.data)
+        self.assertNotIn(b"#22", second.data)
+
+    def test_admin_order_pagination_clamps_invalid_and_out_of_range_pages(self):
+        self.order(quantity=1)
+        admin = self.admin()
+
+        invalid = admin.get("/admin/orders?page=not-a-number")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Page 1 of 1", invalid.data)
+
+        out_of_range = admin.get("/admin/orders?page=999999")
+        self.assertEqual(out_of_range.status_code, 200)
+        self.assertIn(b"Page 1 of 1", out_of_range.data)
+=======
+
+
+    def test_admin_customer_directory_paginates_results(self):
+        from werkzeug.security import generate_password_hash
+        with self.app.app_context():
+            from database.db import execute
+            password = generate_password_hash("Secret123")
+            for number in range(25):
+                execute(
+                    "INSERT INTO users (name, email, phone, password_hash, role) "
+                    "VALUES (?, ?, ?, ?, 'customer')",
+                    (f"Customer {number:02d}", f"customer{number:02d}@example.com",
+                     f"90000000{number:02d}", password),
+                )
+        admin = self.admin()
+        first = admin.get("/admin/customers")
+        second = admin.get("/admin/customers?page=2")
+        self.assertEqual(first.status_code, 200)
+        self.assertIn(b"page=2", first.data)
+        self.assertIn(b"Showing page 1 of 2", first.data)
+        self.assertIn(b"Showing page 2 of 2", second.data)
+        self.assertIn(b"customer00@example.com", second.data)
+
+
+
+    def test_admin_customer_pagination_preserves_search_and_clamps_page(self):
+        from werkzeug.security import generate_password_hash
+        with self.app.app_context():
+            from database.db import execute
+            password = generate_password_hash("Secret123")
+            for number in range(22):
+                execute(
+                    "INSERT INTO users (name, email, phone, password_hash, role) "
+                    "VALUES (?, ?, ?, ?, 'customer')",
+                    (f"Example Customer {number:02d}", f"example{number:02d}@mail.test",
+                     f"91111111{number:02d}", password),
+                )
+        admin = self.admin()
+        response = admin.get("/admin/customers?q=Example&page=2")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"q=Example", response.data)
+        self.assertIn(b"Showing page 2 of 2", response.data)
+        out_of_range = admin.get("/admin/customers?q=Example&page=999")
+        self.assertEqual(out_of_range.status_code, 200)
+        self.assertIn(b"Showing page 2 of 2", out_of_range.data)
+=======
+
+    def test_notification_inbox_filters_unread_and_read_items(self):
+        self.register()
+        user_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 0)",
+                    (user_id, "Unread notice", "Please review this update."))
+            execute("INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 1)",
+                    (user_id, "Read notice", "This update was already read."))
+        client = self.app.test_client()
+        self.login(client=client)
+
+        unread = client.get("/notifications?view=unread")
+        self.assertIn(b"Unread notice", unread.data)
+        self.assertNotIn(b"Read notice", unread.data)
+        read = client.get("/notifications?view=read")
+        self.assertIn(b"Read notice", read.data)
+        self.assertNotIn(b"Unread notice", read.data)
+        all_items = client.get("/notifications")
+        self.assertIn(b"Unread notice", all_items.data)
+        self.assertIn(b"Read notice", all_items.data)
+
+
+
+    def test_notification_filter_defaults_to_all_for_invalid_values(self):
+        self.register()
+        user_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                    (user_id, "Private notice", "Only this customer should see it."))
+        client = self.app.test_client()
+        self.login(client=client)
+        invalid = client.get("/notifications?view=unexpected")
+        self.assertEqual(invalid.status_code, 200)
+        self.assertIn(b"Private notice", invalid.data)
+        self.assertIn(b"All", invalid.data)
+
+    def test_notification_filter_does_not_expose_another_customers_items(self):
+        self.register()
+        owner_id = self.row("SELECT id FROM users WHERE email = ?", ("asha@example.com",))["id"]
+        with self.app.app_context():
+            from database.db import execute
+            execute("INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                    (owner_id, "Asha private notice", "Private message."))
+        other = self.app.test_client()
+        self.register("other@example.com", client=other)
+        self.login("other@example.com", client=other)
+        response = other.get("/notifications?view=all")
+        self.assertNotIn(b"Asha private notice", response.data)
+=======
+
+    def test_customer_order_history_filters_by_status_and_order_number(self):
+        self.order(quantity=1)
+        self.order(quantity=2)
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE orders SET status = 'Delivered' WHERE id = 1")
+        client = self.app.test_client()
+        self.login(client=client)
+
+        delivered = client.get("/orders?status=Delivered")
+        self.assertIn(b"#1", delivered.data)
+        self.assertNotIn(b"#2", delivered.data)
+
+        by_number = client.get("/orders?q=2")
+        self.assertIn(b"#2", by_number.data)
+        self.assertNotIn(b"#1", by_number.data)
+
+    def test_customer_order_history_combines_filters_and_can_clear_them(self):
+        self.order(quantity=1)
+        with self.app.app_context():
+            from database.db import execute
+            execute("UPDATE orders SET status = 'Delivered' WHERE id = 1")
+        client = self.app.test_client()
+        self.login(client=client)
+
+        filtered = client.get("/orders?status=Delivered&q=1")
+        self.assertIn(b"#1", filtered.data)
+        self.assertIn(b"Clear", filtered.data)
+
+        no_match = client.get("/orders?status=Cancelled&q=1")
+        self.assertIn(b"No orders match these filters", no_match.data)
+
+        cleared = client.get("/orders")
+        self.assertIn(b"#1", cleared.data)
+
+    def test_customer_order_history_ignores_invalid_filter_values(self):
+        self.order(quantity=1)
+        client = self.app.test_client()
+        self.login(client=client)
+        response = client.get("/orders?status=Unknown&q=not-a-number")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"#1", response.data)
+
+
+
+    def test_customer_order_history_is_private_and_handles_oversized_ids(self):
+        self.order(quantity=1)
+        first = self.app.test_client()
+        self.login(client=first)
+        own = first.get("/orders")
+        self.assertIn(b"#1", own.data)
+
+        other = self.app.test_client()
+        self.register("other@example.com", client=other)
+        self.login("other@example.com", client=other)
+        hidden = other.get("/orders?q=1")
+        self.assertEqual(hidden.status_code, 200)
+        self.assertIn(b"No orders match these filters", hidden.data)
+        oversized = other.get("/orders?q=99999999999999999999")
+        self.assertEqual(oversized.status_code, 200)
+        self.assertIn(b"No orders match these filters", oversized.data)
+=======
+    def test_admin_sales_date_filter_limits_report_to_selected_day(self):
+        self.order(quantity=1)
+        first_date = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        self.order(quantity=1)
+        admin = self.admin()
+        response = admin.get(
+            f"/admin/sales?from_date={first_date}&to_date={first_date}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(first_date.encode(), response.data)
+        self.assertIn(b"Apply dates", response.data)
+
 
     def test_admin_sales_date_filter_rejects_invalid_and_reversed_ranges(self):
         self.order(quantity=1)
@@ -841,7 +1108,11 @@ class ShopEaseTest(unittest.TestCase):
         self.assertEqual(reversed_range.status_code, 200)
         self.assertIn(b"Enter valid sales dates", reversed_range.data)
 
+
     def test_admin_sales_csv_export_obeys_date_range(self):
+=======
+    def test_admin_sales_csv_export_uses_selected_date_range(self):
+
         self.order(quantity=1)
         created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
         response = self.admin().get(
@@ -850,6 +1121,17 @@ class ShopEaseTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/csv", response.content_type)
         self.assertIn("asha@example.com", response.get_data(as_text=True))
+
+
+=======
+    def test_admin_sales_date_filter_supports_one_sided_ranges(self):
+        self.order(quantity=1)
+        created = self.row("SELECT created_at FROM orders WHERE id = 1")["created_at"][:10]
+        admin = self.admin()
+        self.assertEqual(admin.get(f"/admin/sales?from_date={created}").status_code, 200)
+        self.assertEqual(admin.get(f"/admin/sales?to_date={created}").status_code, 200)
+
+
 
 
 if __name__ == "__main__":

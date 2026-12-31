@@ -69,17 +69,28 @@ def dashboard():
 @admin_required
 def customers():
     search = request.args.get("q", "").strip()[:80]
-    sql = (
-        "SELECT u.id, u.name, u.email, u.phone, u.created_at, COUNT(o.id) AS order_count "
-        "FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE u.role = 'customer' "
-    )
+    page = parse_int(request.args.get("page", "1"), 1, 10**6) or 1
+    per_page = 20
+    where = "u.role = 'customer'"
     params = []
     if search:
         term = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        sql += "AND (u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\' OR u.phone LIKE ? ESCAPE '\\\\') "
+        where += " AND (u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\' OR u.phone LIKE ? ESCAPE '\\\\')"
         params.extend([f"%{term}%"] * 3)
-    rows = query(sql + "GROUP BY u.id ORDER BY u.id DESC", params)
-    return render_template("admin/customers.html", customers=rows, search=search)
+    total = query(
+        "SELECT COUNT(*) AS total FROM users u WHERE " + where,
+        params, one=True,
+    )["total"]
+    pages = max(1, -(-total // per_page))
+    page = min(page, pages)
+    rows = query(
+        "SELECT u.id, u.name, u.email, u.phone, u.created_at, COUNT(o.id) AS order_count "
+        "FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE " + where +
+        " GROUP BY u.id ORDER BY u.id DESC LIMIT ? OFFSET ?",
+        params + [per_page, (page - 1) * per_page],
+    )
+    return render_template("admin/customers.html", customers=rows, search=search,
+                           page=page, pages=pages, total=total)
 
 @bp.route("/customers/export")
 @admin_required
@@ -400,9 +411,7 @@ def toggle_coupon(coupon_id):
 
 # ---------------------------------------------------------------- Orders and sales
 
-@bp.route("/orders")
-@admin_required
-def orders():
+def _filtered_admin_orders():
     status = request.args.get("status", "")
     search = request.args.get("q", "").strip()[:80]
     start_date = request.args.get("from_date", "").strip()
@@ -441,9 +450,54 @@ def orders():
         params.append(end_date)
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
-    rows = query(sql + " ORDER BY o.id DESC", params)
-    return render_template("admin/orders.html", orders=rows, status=status, search=search,
-                           start_date=start_date, end_date=end_date)
+    return sql + " ORDER BY o.id DESC", params, status, search, start_date, end_date
+
+
+@bp.route("/orders")
+@admin_required
+def orders():
+    sql, params, status, search, start_date, end_date = _filtered_admin_orders()
+    page = parse_int(request.args.get("page", "1"), 1, 10**9) or 1
+    per_page = 20
+    total = query(
+        f"SELECT COUNT(*) AS total FROM ({sql}) AS filtered_orders", params, one=True
+    )["total"]
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    page = min(page, total_pages)
+    rows = query(sql + " LIMIT ? OFFSET ?", params + [per_page, (page - 1) * per_page])
+    return render_template(
+        "admin/orders.html", orders=rows, status=status, search=search,
+        start_date=start_date, end_date=end_date, page=page,
+        total_pages=total_pages, total_orders=total,
+    )
+
+
+@bp.route("/orders/export")
+@admin_required
+def export_orders():
+    sql, params, _status, _search, _start_date, _end_date = _filtered_admin_orders()
+    rows = query(sql, params)
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Order ID", "Date", "Customer", "Email", "Status",
+                     "Total (paise)", "Discount (paise)", "Coupon"))
+
+    def safe_cell(value):
+        value = "" if value is None else str(value)
+        if value.startswith(("=", "+", "-", "@", "\\t", "\\r")):
+            return "'" + value
+        return value
+
+    for row in rows:
+        writer.writerow(safe_cell(row[key]) for key in
+                        ("id", "created_at", "customer", "customer_email", "status",
+                         "total", "discount", "coupon_code"))
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=shopease-orders.csv"},
+    )
 
 
 @bp.route("/orders/<int:order_id>")
@@ -502,7 +556,11 @@ def update_status(order_id):
     return redirect(url_for("admin.order_detail", order_id=order_id))
 
 
+
 def _sales_date_range():
+=======
+def _sales_date_filters():
+
     start_date = request.args.get("from_date", "").strip()
     end_date = request.args.get("to_date", "").strip()
     try:
@@ -518,10 +576,20 @@ def _sales_date_range():
     return start_date, end_date
 
 
+
 def _sales_where(alias="o"):
     start_date, end_date = _sales_date_range()
     clauses = [f"date({alias}.created_at) >= date(?)"] if start_date else []
     params = [start_date] if start_date else []
+=======
+def _sales_date_clause(alias="o"):
+    start_date, end_date = _sales_date_filters()
+    clauses = []
+    params = []
+    if start_date:
+        clauses.append(f"date({alias}.created_at) >= date(?)")
+        params.append(start_date)
+
     if end_date:
         clauses.append(f"date({alias}.created_at) <= date(?)")
         params.append(end_date)
@@ -531,6 +599,7 @@ def _sales_where(alias="o"):
 @bp.route("/sales")
 @admin_required
 def sales():
+
     where, params, start_date, end_date = _sales_where()
     scope = (" AND " + where) if where else ""
     summary = query(
@@ -543,16 +612,38 @@ def sales():
     daily = query(
         "SELECT date(created_at) AS day, COUNT(*) AS orders, SUM(o.total) AS value FROM orders o "
         "WHERE o.status != 'Cancelled'" + scope + " GROUP BY day ORDER BY day DESC LIMIT 14", params,
+=======
+    where, params, start_date, end_date = _sales_date_clause("o")
+    scope = (" AND " + where) if where else ""
+    summary = query(
+        "SELECT COALESCE(SUM(CASE WHEN o.status = 'Delivered' THEN o.total END), 0) AS delivered, "
+        "COALESCE(SUM(CASE WHEN o.status NOT IN ('Delivered', 'Cancelled') THEN o.total END), 0) AS open_value, "
+        "COALESCE(SUM(o.status != 'Cancelled'), 0) AS valid_orders, "
+        "COALESCE(AVG(CASE WHEN o.status != 'Cancelled' THEN o.total END), 0) AS average "
+        "FROM orders o WHERE 1=1" + scope, params, one=True,
+    )
+    daily = query(
+        "SELECT date(o.created_at) AS day, COUNT(*) AS orders, SUM(o.total) AS value "
+        "FROM orders o WHERE o.status != 'Cancelled'" + scope +
+        " GROUP BY day ORDER BY day DESC LIMIT 14", params,
+
     )
     top = query(
         "SELECT i.product_name, SUM(i.quantity) AS units, SUM(i.quantity * i.unit_price) AS value "
         "FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status != 'Cancelled'"
         + (" AND " + where if where else "") +
         " GROUP BY i.product_id, i.product_name ORDER BY units DESC LIMIT 10", params,
+
     )
     by_status = query(
         "SELECT o.status, COUNT(*) AS n FROM orders o WHERE 1=1" + scope + " GROUP BY status", params,
     )
+=======
+    )
+    by_status = query(
+        "SELECT o.status, COUNT(*) AS n FROM orders o WHERE 1=1" + scope + " GROUP BY o.status", params,
+    )
+
     return render_template("admin/sales.html", summary=summary, daily=daily, top=top,
                            by_status=by_status, start_date=start_date, end_date=end_date)
 
@@ -563,6 +654,7 @@ def sales():
 @bp.route("/sales/export")
 @admin_required
 def export_sales():
+
     where, params, _start_date, _end_date = _sales_where("o")
     date_clause = (" AND " + where) if where else ""
     rows = query(
@@ -571,6 +663,16 @@ def export_sales():
         "FROM orders o JOIN users u ON u.id = o.user_id "
         "WHERE o.status != 'Cancelled'" + date_clause + " ORDER BY o.id",
         params,
+=======
+    where, params, _start_date, _end_date = _sales_date_clause("o")
+    date_filter = (" AND " + where) if where else ""
+    rows = query(
+        """SELECT o.id, o.created_at, u.name AS customer_name, u.email,
+                  o.status, o.total, o.discount, o.coupon_code
+           FROM orders o JOIN users u ON u.id = o.user_id
+           WHERE o.status != 'Cancelled'
+           """ + date_filter + " ORDER BY o.id", params
+
     )
     output = io.StringIO(newline="")
     writer = csv.writer(output)

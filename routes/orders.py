@@ -239,12 +239,30 @@ def cancel_order(order_id):
 @bp.route("/orders")
 @customer_required
 def history():
+    status = request.args.get("status", "").strip()
+    search = request.args.get("q", "").strip()[:20]
+    allowed_statuses = ("Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered", "Cancelled")
+    clauses = ["o.user_id = ?"]
+    params = [g.user["id"]]
+    if status in allowed_statuses:
+        clauses.append("o.status = ?")
+        params.append(status)
+    else:
+        status = ""
+    if search:
+        if search.isdecimal() and int(search) <= 2**63 - 1:
+            clauses.append("o.id = ?")
+            params.append(int(search))
+        else:
+            # Ignore malformed or out-of-range IDs instead of overflowing SQLite integers.
+            search = ""
     orders = query(
         "SELECT o.*, SUM(i.quantity) AS item_count FROM orders o "
-        "JOIN order_items i ON i.order_id = o.id WHERE o.user_id = ? GROUP BY o.id ORDER BY o.id DESC",
-        (g.user["id"],),
+        "JOIN order_items i ON i.order_id = o.id WHERE " + " AND ".join(clauses) +
+        " GROUP BY o.id ORDER BY o.id DESC",
+        params,
     )
-    return render_template("account/orders.html", orders=orders)
+    return render_template("account/orders.html", orders=orders, status=status, search=search)
 
 
 @bp.route("/orders/<int:order_id>")
